@@ -17,7 +17,7 @@ import { planDuplicatePrune } from './dedup.js';
 /** 固定在两截之间插入的标记（与官方 pruner 的措辞刻意区分，便于日志辨认）。 */
 export const FADE_MARKER = '\n\n[... 工具输出中段已剪，原文在黑洞归档里 ...]\n\n';
 
-const DEFAULTS = { thresholdChars: 8192, headChars: 4096, tailChars: 1024 };
+const DEFAULTS = { thresholdChars: 4096, headChars: 2048, tailChars: 512 };
 
 /** 解析并校验剪裁预算；坏配置只降级为「不剪」，不抛。 */
 export function resolveFadeConfig(options = {}) {
@@ -224,5 +224,6 @@ export function pruneDuplicates({ session, start, end, meter, config = {}, archi
   }
   return result;
 }
+
 
 
