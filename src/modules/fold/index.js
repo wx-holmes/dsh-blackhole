@@ -4,6 +4,7 @@ export { trace, traceFilePath, sampleFilePath } from './trace.js';
 export { analyze, eventText, normalizeText, planDuplicatePrune, shouldTriggerDedup } from './dedup.js';
 export {
   FADE_MARKER,
+  buildFadeMarker,
   codePointLength,
   fadeContent,
   fadeRange,

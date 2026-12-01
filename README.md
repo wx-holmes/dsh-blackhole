@@ -83,3 +83,20 @@ src 顶层只剩 `modules/`，10 个模块各有一个 `index.js` 出口，入�
 | api | 6 个工具的定义与注册 |
 
 验收：`node --test test/*.test.mjs`（25 条）、`node scripts/selftest.mjs`（5 项）、`node scripts/reuse-audit.mjs`（重复模式与规模）。
+
+## 淡化（先剪后折）与找回
+
+折叠前把过大的工具输出中段剪掉（只动 `tool/result`，原话不动）；原文始终在归档里。标记会写明定位信息：
+
+```
+[... 中段已剪：seq 3987 · 折叠 3892-4050 · 2026-12-02；原文 A:\tongwen\self\context\<sid>\2026-12-02\3892-4050.md（读该文件 seq 3987 段可取回） ...]
+```
+
+辅助脚本：
+
+| 脚本 | 用途 |
+|---|---|
+| `scripts/fade-report.mjs` | 看最近几天折叠/淡化省了多少、有没有返工记录 |
+| `scripts/where.mjs --session X --seq N` | 按 seq 定位到归档文件与卡片 |
+| `scripts/rework-note.mjs "说明"` | 记一条「因为看不到内容又重做」的案例 |
+| `scripts/prune-experiment.mjs` / `scripts/fade-experiment.mjs` | 离线量调参收益 |

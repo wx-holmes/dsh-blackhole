@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
-import { fadeContent, fadeRange, resolveFadeConfig, FADE_MARKER, codePointLength } from '../src/modules/fold/index.js';
+import { buildFadeMarker, fadeContent, fadeRange, resolveFadeConfig, FADE_MARKER, codePointLength } from '../src/modules/fold/index.js';
 
 process.env.BLACKHOLE_TRACE = path.join(os.tmpdir(), `bh-fade-${process.pid}.log`);
 process.env.BLACKHOLE_SAMPLE = path.join(os.tmpdir(), `bh-sample-${path.basename(process.argv[1] ?? 'test')}-${process.pid}.jsonl`);
@@ -99,6 +99,24 @@ console.log('先剪后折 · 单测');
   const out = fadeRange({ session: null, start: 1, end: 2, config });
   assert.equal(out.faded, 0);
   ok('坏 session 降级为不剪');
+}
+
+
+
+// 6) 标记带 seq / 折叠区间 / 日期 / 归档路径
+{
+  const marker = buildFadeMarker({
+    seq: 3987,
+    range: '3892-4050',
+    date: '2026-12-02',
+    archiveRoot: 'A:\\tongwen\\self\\context',
+    sessionId: 'session-b9de10a0-f226-4074-bd9f-d6fd652de732',
+  });
+  assert.ok(marker.includes('seq 3987'), '标记要有 seq');
+  assert.ok(marker.includes('3892-4050'), '标记要有折叠区间');
+  assert.ok(marker.includes('2026-12-02'), '标记要有日期');
+  assert.ok(marker.includes('session-b9de10a0'), '标记要有归档路径');
+  ok('淡化标记带定位信息');
 }
 
 console.log(`\n先剪后折 · ${passed} 项通过`);

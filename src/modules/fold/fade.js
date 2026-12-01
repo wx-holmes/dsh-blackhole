@@ -14,8 +14,24 @@ import { planDuplicatePrune } from './dedup.js';
  * 而且是**归档之后**才剪：原文已经进黑洞仓，剪掉的只是给摘要器看的那一份。
  */
 
-/** 固定在两截之间插入的标记（与官方 pruner 的措辞刻意区分，便于日志辨认）。 */
+/** 兜底标记（拿不到 seq / 归档路径时用；正常走 buildFadeMarker）。 */
 export const FADE_MARKER = '\n\n[... 工具输出中段已剪，原文在黑洞归档里 ...]\n\n';
+
+/**
+ * 淡化标记（2026-12-02 升级）：一眼看到「这是哪一条、原文在哪、怎么取回」。
+ * 形如：中段已剪：seq 3987 · 折叠 3892-4050 · 2026-12-02；原文 A:\...\<sid>\<date>\3892-4050.md（读该文件 seq 3987 段可取回）
+ */
+export function buildFadeMarker({ seq, range = '', date = '', archiveRoot = '', sessionId = '' } = {}) {
+  const bits = [`中段已剪：seq ${seq ?? '?'}`];
+  if (range) bits.push(`折叠 ${range}`);
+  if (date) bits.push(date);
+  let where = '原文在黑洞归档';
+  if (archiveRoot && date && range && sessionId) {
+    const file = `${archiveRoot}\\${sessionId}\\${date}\\${range}.md`.replace(/\\+/g, '\\');
+    where = `原文 ${file}（读该文件 seq ${seq} 段可取回；也可按卡片 src 取）`;
+  }
+  return `\n\n[... ${bits.join(' · ')}；${where} ...]\n\n`;
+}
 
 const DEFAULTS = { thresholdChars: 4096, headChars: 2048, tailChars: 512 };
 
@@ -51,7 +67,7 @@ function measureContent(blocks) {
  * 把一段内容里过大的文本中段换成标记，保留其余块与非文本块的顺序。
  * 返回新内容；未超预算返回 null。
  */
-export function fadeContent(blocks, config) {
+export function fadeContent(blocks, config, markerText = FADE_MARKER) {
   const totalChars = measureContent(blocks);
   if (totalChars <= config.thresholdChars) return null;
   const removedStart = config.headChars;
@@ -70,7 +86,7 @@ export function fadeContent(blocks, config) {
     const headEnd = Math.min(points.length, Math.max(0, removedStart - blockStart));
     const tailStart = Math.min(points.length, Math.max(0, removedEnd - blockStart));
     const marker =
-      blockStart < removedEnd && blockEnd > removedStart && !markerInserted ? FADE_MARKER : '';
+      blockStart < removedEnd && blockEnd > removedStart && !markerInserted ? markerText : '';
     if (marker.length > 0) markerInserted = true;
     const text = points.slice(0, headEnd).join('') + marker + points.slice(tailStart).join('');
     if (text.length > 0) out.push({ ...block, text });
@@ -86,7 +102,17 @@ export function fadeContent(blocks, config) {
  * @returns {{faded:number, charsBefore:number, charsAfter:number, seqs:number[]}}
  *   失败一律当成「没剪」，绝不影响外层压缩。
  */
-export function fadeRange({ session, start, end, meter, config, trace = () => {} }) {
+export function fadeRange({
+  session,
+  start,
+  end,
+  meter,
+  config,
+  archiveRoot = '',
+  archiveDate = '',
+  archiveHint = '',
+  trace = () => {},
+}) {
   const result = { faded: 0, charsBefore: 0, charsAfter: 0, seqs: [] };
   try {
     const nodes = session?.surface?.nodes;
@@ -109,7 +135,14 @@ export function fadeRange({ session, start, end, meter, config, trace = () => {}
       } catch {
         continue;
       }
-      const content = fadeContent(original?.content ?? [], config);
+      const markerText = buildFadeMarker({
+        seq,
+        range: archiveHint || `${start}-${end}`,
+        date: archiveDate,
+        archiveRoot,
+        sessionId: session?.id,
+      });
+      const content = fadeContent(original?.content ?? [], config, markerText);
       if (content === null) continue;
       const before = measureContent(original.content);
       const after = measureContent(content);

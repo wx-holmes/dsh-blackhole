@@ -5,7 +5,7 @@ import path from 'node:path';
 import { appendCardIndex } from '../cards/index.js';
 import { writeWorkset } from './workset.js';
 import { EVENT_TYPE } from '../events/index.js';
-import { commitRegion, stageRegion } from '../region/index.js';
+import { commitRegion, stageRegion, today } from '../region/index.js';
 import { fadeRange, pruneDuplicates } from './fade.js';
 import { trace } from './trace.js';
 
