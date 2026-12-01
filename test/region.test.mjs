@@ -8,7 +8,7 @@
  *   2. 非单调 surface（5443 在 5401 前面）：按位置取，不漏不重。
  */
 import assert from 'node:assert/strict';
-import { collectRegionEvents } from '../src/region.js';
+import { collectRegionEvents } from '../src/modules/region/index.js';
 
 let passed = 0;
 function ok(name) {

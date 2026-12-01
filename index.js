@@ -10,11 +10,15 @@
  * 注意：inject 写的是「提供 compaction 服务所需的宿主依赖」（与 compaction-basic 同），
  * 不能写 ['compaction'] —— 那会等一个自己 apply 之后才注册的服务，永远满足不了。
  */
-import { ArchiveStore } from './src/archive.js';
-import { makeBlackholeEngine, trace } from './src/engine.js';
-import { startHeartbeat } from './src/heartbeat.js';
-import { refreshDailyHorizon, resolveDailyHorizon } from './src/rotation.js';
-import { registerBlockTools } from './src/tools.js';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { ArchiveStore } from './src/modules/archive/index.js';
+import { makeBlackholeEngine, trace } from './src/modules/fold/index.js';
+import { startHeartbeat } from './src/modules/runtime/index.js';
+import { refreshDailyHorizon, resolveDailyHorizon } from './src/modules/runtime/index.js';
+import { startHttpSearch } from './src/modules/cards/index.js';
+import { registerBlockTools } from './src/modules/api/index.js';
+import { createWorksetPrompt } from './src/modules/fold/index.js';
 
 export const name = 'dsh-blackhole';
 
@@ -25,16 +29,18 @@ export const name = 'dsh-blackhole';
  *   拿到的 scope 上 tools 是空的，注册静默落空（trace 只有 `block tools registered: (none)`）；
  *   照 tongwen 的写法「inject 里声明 + apply 里直接 ctx.tools.register」才真挂得上。
  */
-export const inject = ['llm', 'tokenMeter', 'sessions', 'tools'];
+export const inject = ['llm', 'tokenMeter', 'sessions', 'tools', 'systemPrompt'];
 
 export async function apply(ctx, config = {}) {
   trace(`apply enter: config=${JSON.stringify(config)}`);
 
   // 视界实验的日轮换（2026-11-07）：按当天日期挑档位，覆盖静态的 thresholdRatio / eventHorizon。
   // 放在最前面：baseConfig 和引擎都从这里的 config 取值，晚一步就会一份新一份旧。
+  let rotationInfo = null;
   try {
     const rotation = resolveDailyHorizon(config, new Date(), { solidifyLine: config.solidifyLine });
     if (rotation) {
+      rotationInfo = rotation;
       config = { ...config, thresholdRatio: rotation.ratio, eventHorizon: rotation.ratio };
       trace(
         `apply: dailyHorizon ${rotation.day} → ${rotation.ratio}` +
@@ -127,6 +133,10 @@ export async function apply(ctx, config = {}) {
     'dailyHorizon',
     // 按会话覆盖事件视界（2026-11-08，QQ 中枢多步协议单列）——父类不认识
     'sessionRatios',
+    // 检索口（2026-12-01）：只读 HTTP 能力，给枢纽的 http 入口用；父类不认识
+    'httpSearch',
+    // 重复触发（2026-12-01）：重复信息超标就提前折；父类不认识
+    'dedup',
     // 折叠冷却（2026-11-09，治忙时空追尾折叠）——父类不认识
     'foldCooldownMs',
     'foldCooldownMax',
@@ -149,10 +159,27 @@ export async function apply(ctx, config = {}) {
     throw error;
   }
 
+  // 工作集注入（2026-12-01）：折叠后把上次折叠碰过的结构放进系统提示。
+  // 这块归黑洞自己：折叠是它做的，注入口也该它负责，不靠意识插件。
+  try {
+    const promptStateRoot = config.stateRoot ?? 'A:\\dsh-home\\blackhole';
+    const worksetPrompt = createWorksetPrompt({ stateRoot: promptStateRoot });
+    let disposer = null;
+    try {
+      disposer = ctx.systemPrompt?.context?.({ name: 'blackhole-workset', order: 940, text: worksetPrompt });
+    } catch (firstError) {
+      disposer = ctx.systemPrompt?.section?.({ name: 'blackhole-workset', order: 940, text: worksetPrompt });
+    }
+    if (typeof disposer === 'function') ctx.effect(() => disposer);
+    trace('apply: workset prompt registered');
+  } catch (error) {
+    trace(`apply: workset prompt FAILED ${error?.message ?? error}`);
+  }
+
   // 心插头（2026-11-07）：trace.log 只在压缩活动时写，夜里空闲会被判「半死」；
   // 心跳必须是定时无条件重写的文件，所以单独起一个 60 秒定时器写 state/heartbeat.json。
   try {
-    const beat = startHeartbeat({ stateRoot: config.stateRoot ?? path.join(os.homedir(), '.dsh', 'blackhole', 'state') });
+    const beat = startHeartbeat({ stateRoot: config.stateRoot ?? 'A:\\dsh-home\\blackhole' });
     trace(`apply: heartbeat → ${beat.file}`);
     ctx?.effect?.(() => () => beat.stop());
   } catch (error) {
@@ -162,12 +189,75 @@ export async function apply(ctx, config = {}) {
   // A 段（2026-11-06）：黑洞自己的块仓 + 压缩工具。
   // tools 服务可能在 apply 时还没加载完，所以用 inject 等它就绪；
   // 注册失败只记日志——压缩主链路不依赖工具。
+  let registeredTools = [];
   try {
     const registered = registerBlockTools(ctx, config, ctx?.logger);
+    registeredTools = registered;
     trace(`apply: block tools registered: ${registered.join(', ') || '(none)'}`);
   } catch (error) {
     trace(`apply: block tools FAILED ${error?.message ?? error}`);
   }
+
+  // 检索口（2026-12-01）：枢纽的只读能力只认 file / http，所以卡检索挂一个本地 HTTP 口，
+  // organ.json 用 http 能力指过来。端口冲突/启动失败只记日志，不影响压缩主链路。
+  let searchServer = null;
+  try {
+    const cfg = config.httpSearch ?? {};
+    if (cfg.enabled !== false) {
+      searchServer = startHttpSearch({
+        archiveRoot: config.archiveRoot ?? 'A:\\tongwen\\self\\context',
+        host: cfg.host ?? '127.0.0.1',
+        port: Number(cfg.port ?? 18788),
+        logger: ctx?.logger,
+      });
+      ctx?.effect?.(() => () => searchServer.close());
+      trace(`apply: cards search http → ${searchServer.url ?? '(starting)'}`);
+    } else {
+      trace('apply: cards search http disabled');
+    }
+  } catch (error) {
+    trace(`apply: cards search http FAILED ${error?.message ?? error}`);
+  }
+
+  // 载入标记（2026-11-10 21:30）：trace.log 会轮转，自检不能只靠日志里找「apply/注册」行。
+  // 起因：今天 02:57 日志换文件后，preflight 三条「加载/工具/日轮换」全变假红灯（插件其实活得好好的）。
+  // 每次 apply 完写一份 state/load.json，自检优先读它；日志只在标记缺失时兜底。
+  try {
+    const stateRoot = config.stateRoot ?? 'A:\\dsh-home\\blackhole';
+    mkdirSync(stateRoot, { recursive: true });
+    let version = 'unknown';
+    try {
+      version = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version ?? 'unknown';
+    } catch {
+      /* 版本读不到不影响加载标记 */
+    }
+    const marker = {
+      at: new Date().toISOString(),
+      version,
+      tools: registeredTools,
+      dailyHorizon: rotationInfo
+        ? {
+            day: rotationInfo.day,
+            ratio: rotationInfo.ratio,
+            start: rotationInfo.start,
+            dayIndex: rotationInfo.dayIndex,
+            total: rotationInfo.plan?.length ?? null,
+            clamped: Boolean(rotationInfo.clamped),
+          }
+        : null,
+      thresholdRatio: config.thresholdRatio ?? null,
+      searchHttp: searchServer
+        ? `http://${config.httpSearch?.host ?? '127.0.0.1'}:${Number(config.httpSearch?.port ?? 18788)}`
+        : null,
+      trace: process.env.BLACKHOLE_TRACE ?? null,
+    };
+    writeFileSync(path.join(stateRoot, 'load.json'), JSON.stringify(marker, null, 2), 'utf8');
+  } catch (error) {
+    trace(`apply: load marker FAILED ${error?.message ?? error}`);
+  }
 }
+
+
+
 
 

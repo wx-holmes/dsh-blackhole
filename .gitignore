@@ -3,4 +3,7 @@ trace.log
 trace.log.old
 *.log
 .DS_Store
-~\n.git-local/\n
+scratch-*
+*.bak-*
+archive/versions/
+

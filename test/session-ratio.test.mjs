@@ -15,7 +15,7 @@ const tmp = mkdtempSync(path.join(os.tmpdir(), 'bh-ratio-'));
 process.env.BLACKHOLE_TRACE = path.join(tmp, 'trace.log');
 process.env.BLACKHOLE_SAMPLE = path.join(tmp, 'surface.jsonl');
 
-const { makeBlackholeEngine } = await import('../src/engine.js');
+const { makeBlackholeEngine } = await import('../src/modules/fold/index.js');
 
 class FakeBase {
   constructor(ctx, config = {}) {
@@ -36,9 +36,9 @@ const Engine = makeBlackholeEngine(FakeBase, {
   sampleFile: path.join(tmp, 'surface.jsonl'),
   thresholdRatio: 0.7,
   sessionRatios: {
-    'session-example': 0.5,
+    'session-cacb1b48': 0.5,
     // 更长的前缀应该赢
-    'session-example-1fb6': 0.42,
+    'session-cacb1b48-1fb6': 0.42,
     // 超过 solidifyLine 的要被压到 0.74
     'session-overlimit': 0.95,
     // 非法值直接忽略
@@ -58,18 +58,18 @@ async function run(id) {
 export const results = [];
 
 // 1) 命中覆盖
-let r = await run('session-example-1fb6-0001');
+let r = await run('session-cacb1b48-1fb6-434e-a1ef-b196e483eb51');
 assert.equal(r.seen, 0.42, '最长前缀应生效');
 assert.equal(r.after, 0.7, 'super 返回后必须还原全局档位');
 results.push('PASS  命中覆盖：最长前缀 0.42，返回后还原 0.7');
 
 // 2) 次长前缀
-r = await run('session-example-ffff');
+r = await run('session-cacb1b48-ffff');
 assert.equal(r.seen, 0.5);
 results.push('PASS  次长前缀：0.5');
 
 // 3) 未命中会话不受影响
-r = await run('session-other-0002');
+r = await run('session-e804cd5a-0f19-4b7a-8a92-5e817eb7d874');
 assert.equal(r.seen, 0.7);
 results.push('PASS  未命中：仍走全局 0.7');
 

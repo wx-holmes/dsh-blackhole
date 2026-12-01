@@ -15,7 +15,7 @@ const tmp = mkdtempSync(path.join(os.tmpdir(), 'bh-cooldown-'));
 process.env.BLACKHOLE_TRACE = path.join(tmp, 'trace.log');
 process.env.BLACKHOLE_SAMPLE = path.join(tmp, 'surface.jsonl');
 
-const { makeBlackholeEngine } = await import('../src/engine.js');
+const { makeBlackholeEngine } = await import('../src/modules/fold/index.js');
 
 class FakeBase {
   constructor(ctx, config = {}) {

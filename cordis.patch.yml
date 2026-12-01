@@ -11,13 +11,17 @@
         thresholdRatio: 0.28
         retainRatio: 0.15
         # 冷库（2026-11-07）：billion-context 原文库吸收后的读端；bh_restore_span 默认读这里
-        coldStoreRoot: "~/.dsh/blackhole/coldstore"
+        coldStoreRoot: "A:\\tongwen\\self\\context\\billion-context\\coldstore"
         # 视界实验日轮换（2026-11-07）：start 当天算第 0 天，按天号取 ratios；
         # 起效时同时覆盖上面的 eventHorizon 与 thresholdRatio（两处同改，避免一旧一新打架）。
-        # 11-08 起 70 → 30 → 50 → 60，一圈四天，之后循环；start 之前不生效。
+        # 2026-11-13 05:59 主人定：视界实验收口，常驻 0.6（方案 B）。
+        # 依据：0.28/0.3 档折叠率 36~41%、日均花费最高（¥106/¥138）；0.5/0.6/0.7 折叠率
+        # 都只有 4~6%，但 0.6 有唯一一夜探针证据（36/39 = 92.3%），表面比 0.7 少 4 万。
+        # 判定仍未满分（探针未到 95%、返工没记账），所以是「先定住 + 继续观察」，不是定案封盘。
+        # 2026-11-08 起原计划 0.7/0.5/0.6/0.6 一轮四天，现改为每天都是 0.6。
         dailyHorizon:
           start: "2026-11-08"
-          ratios: [0.7, 0.3, 0.5, 0.6]
+          ratios: [0.6]
         # 按会话覆盖事件视界（2026-11-08，主人点头的选项 1）：
         # QQ 中枢一回复要 2~3 次模型往返、每次都重带整段上下文，对上下文大小最敏感。
         # 只降它一个：0.7 → 0.5（约 68 万 → 52 万），其他时空仍按日轮换走全局档位。
@@ -34,9 +38,9 @@
         foldBypassStreak: 8
         foldBypassHardCap: 0.95
         # 原文真源（书同文 self 档）
-        archiveRoot: "~/.dsh/blackhole/archive"
+        archiveRoot: "A:\\tongwen\\self\\context"
         # 插件状态/缓存（可重建）
-        stateRoot: "~/.dsh/blackhole"
+        stateRoot: "A:\\dsh-home\\blackhole"
         # 启动恢复：pending 超时转 abandoned
         pendingTtlMs: 600000
         # 窄段门槛（2026-11-05 加）：父类只压「前缀」，前缀太窄时摘要压不小，
@@ -54,7 +58,7 @@
         fadeMinChars: 8192
         fadeHeadChars: 4096
         fadeTailChars: 1024
-        # 视界实验采样：每时空每 60 秒记一行表面大小（折叠时必记），落 ~/.dsh/blackhole/surface.jsonl
+        # 视界实验采样：每时空每 60 秒记一行表面大小（折叠时必记），落 A:\tongwen\logs\视界实验\surface.jsonl
         sampleEveryMs: 60000
         # 合体（2026-11-06 加）：events.jsonl 的归属字段 payload.owner。
         # 黑洞是一个 profile 一实例、服务所有会话，所以这里填的是「整份 profile 归谁」，
@@ -65,11 +69,33 @@
         # 黑洞自己的原文块仓（A 段 2026-11-06）：compress/restore/search 的原文落这里，
         # 与「压缩归档」那份 self/context 原件分开——这里存的是任意一段文本的原文块。
         # 默认 <stateRoot>/blocks；单独列出来，将来原文跟着 self 档走时只改这一行。
-        blocksRoot: "~/.dsh/blackhole/blocks"
+        blocksRoot: "A:\\dsh-home\\blackhole\\blocks"
         # 工具名前缀：现在是 bh_compress / bh_restore / bh_search / bh_status。
         # C 段把 billion-context 包整个删掉之后，这里的名字可以直接顶成 compress / decompress /
         # search_context（改 toolPrefix 与 src/tools.js 里的 base 名即可，不动实现）。
         toolPrefix: "bh"
+
+        # 重复触发（2026-12-01）：重复信息超标就不等 0.6，本轮临时降折叠线再折。
+        # 识别是纯计算（src/dedup.js）；只影响当轮，finally 还原。
+        dedup:
+          enabled: true
+          minTokens: 30000
+          minRatio: 0.08
+          minSurfaceTokens: 120000
+          forcedThreshold: 0.2
+          # 剪枝限制器：只剪完全重复的工具输出，单块 ≥2k、最多 16 块、不超区间 35%、最后 20% 不动
+          fadeEnabled: true
+          fadeMinChars: 2000
+          fadeMaxBlocks: 16
+          fadeMaxRatio: 0.35
+          fadeKeepRecentRatio: 0.2
+
+        # 检索口（2026-12-01）：折叠索引卡的只读 HTTP 口，给枢纽的 http 能力用。
+        # 只绑 127.0.0.1；端口冲突时只记日志，不影响压缩。
+        httpSearch:
+          enabled: true
+          host: "127.0.0.1"
+          port: 18788
     # === 与 billion-context 解耦（B 段，2026-11-06 23:1x）===
     # 这里原来挂着两条：
     #   - id: bili-native            name: billion-context
@@ -85,7 +111,7 @@
     #
     # 现在黑洞自己的块仓 + bh_* 四个工具已经能独立读写原文，所以把压缩 lane 交回 DSH 原生通道
     # （黑洞的 engine 就挂在这条行上），bili 的四个工具由 bh_* 顶替。
-    # 备份：旧版 cordis.patch.yml 的备份
+    # 备份：A:\tongwen\archive\trash\20261106-2312-blackhole-uncouple-bili\cordis.patch.yml.bak
     # 回滚：把上面两条 insert、compaction-basic 的 auto:false、四个 preset 的 inject 加回来即可。
 # DSH 默认重试白名单缺 MALFORMED_RESPONSE；patch 是整段替换 config，
 # 所以每一行都把默认码全列一遍，漏一个就会悄悄少掉那个码的重试。
@@ -126,3 +152,9 @@
 # 不再追「省一半」——那要 retain 压到 8 万，每 20 轮就断一次记忆，账本省下的钱会从「返工」里赔回去。
 # 真要再省，省固定开销那 10 万（合并工具描述 / 精简系统提示），那部分可折且不丢记忆。
 # 验收：第二天日报「单次 >20 万占比」应降到 50% 左右、缓存命中率别跌破 90%；若掉，说明折在打碎缓存。
+
+
+
+
+
+

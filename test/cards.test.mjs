@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { appendCardIndex, buildCard, deriveRationale, deriveSummary } from '../src/cards.js';
+import { appendCardIndex, buildCard, deriveRationale, deriveSummary } from '../src/modules/cards/index.js';
 
 /**
  * 2026-11-10 02:2x：卡片补「为什么 + 回取指针」的验收。

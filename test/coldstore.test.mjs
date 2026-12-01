@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
-import { ColdStore, ColdStoreError } from '../src/coldstore.js';
+import { ColdStore, ColdStoreError } from '../src/modules/coldstore/index.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bh-cold-'));
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');

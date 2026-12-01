@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { BlockStore, extractiveSummary, dayStamp, BLOCK_ID_PREFIX } from '../src/blocks.js';
+import { BlockStore, extractiveSummary, dayStamp, BLOCK_ID_PREFIX } from '../src/modules/blocks/index.js';
 
 let passed = 0;
 function ok(name) {

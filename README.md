@@ -16,15 +16,6 @@
 5. **找回**：需要旧内容时，从索引查到原文路径，直接读文件。
 6. **事件流**：压缩生命周期里追加 `compact.archived` / `compact.skipped` / `archive.failed` 三类事件，别的插件可以按 offset 增量读，接进自己的账本。
 
-## 0.3.0 加了什么
-
-- **冷库读端（`bh_restore_span`）**：按「会话 + seq 区间」从原文库取回，返回 `digest`（逐字校验用）和 `latencyMs`；每次取回写一条 `recall.hit` 事件，谁在什么时候取了哪一段都可查。
-- **块仓（`bh_compress` / `bh_restore` / `bh_search`）**：任意文本可逆存取，带 `source`/`tags`，不依赖模型；适合作业中间产物、日志片段。
-- **按天轮换视界（`dailyHorizon`）**：`{start, ratios}` 按天数取档位，跨零点自动切换，不用重启。
-- **按会话覆盖档位（`sessionRatios`）**：给特别忙的会话单独设线（例如单步协议会话设 0.5，别人仍是全局档）。
-- **折叠冷却（`foldCooldownMs` / `foldCooldownMax`）**：同会话在窗口内最多折 N 次，治「折一段、几分钟长回来」的追尾；计数落盘跨重启。配两条放行（连续被拦 8 次、或 tokens 到硬顶 95%），宁可多折一次也不把会话憋爆。
-- **采样（`sampleFile`）**：每轮记一行表面大小、折叠耗时、剪枝收益，用来算「一次折叠省了多少 surface、花了多少」。
-- **卡片补「为什么」**：每张索引卡除了「起点/收尾/工具」，加一行 `rationale`（从原文抽出带因果/取舍的原话，不改写）和 `pointer`（回取指针），解决「压缩后只剩骨架、决策依据没了」。
 ## 配置
 
 ```yaml
@@ -64,12 +55,31 @@ archiveRoot/
 
 ## 状态与边界
 
-- 0.3.0，自用中；Windows 上跑得最多，其他平台没验证过。
+- 0.1.0，自用中；Windows 上跑得最多，其他平台没验证过。
 - 只在「压缩」发生时归档，不会主动扫描历史会话。
 - 写盘是同步的：宁可慢一点，也不接受「摘要写了、原文没写」。
-- 测试：`npm test`（archive / blocks / cards / coldstore / events / fade / fold-cooldown / gate / heartbeat / logic / pipeline / region / rotation / rotation-refresh / session-ratio / tools，共 16 组，全绿）。
+- 测试：`npm test`（archive / logic / gate / events / pipeline 五组）。
 
 ## 想找人帮忙的地方
 
 - 怎么把它做成「别人也能装」的版本：发布流程、跨平台路径处理、以及跟宿主版本升级的兼容策略。
 - 归档检索还只有文件索引，想听听有没有更省事的做法。
+
+## 内部结构（2026-12-02 模块矩阵）
+
+src 顶层只剩 `modules/`，10 个模块各有一个 `index.js` 出口，入口与测试只 import 出口：
+
+| 模块 | 管什么 |
+|---|---|
+| base | 路径、hash（公共程序只存一份） |
+| events | 器官事件流（events.jsonl） |
+| runtime | 心跳、日轮换、视界 |
+| archive | 折叠归档（原文逐字进 self） |
+| region | 一段历史 = 归档 + 压缩的范围单位 |
+| cards | 索引卡：造卡 / 抽路径 / 检索 / HTTP 口 |
+| fold | 压缩：触发、范围、归档、剪枝、淡化、冷却、工作集 |
+| coldstore | billion-context 冷库读端 + 倒排索引 |
+| blocks | 原文块仓库（bh_compress/bh_restore/bh_search） |
+| api | 6 个工具的定义与注册 |
+
+验收：`node --test test/*.test.mjs`（25 条）、`node scripts/selftest.mjs`（5 项）、`node scripts/reuse-audit.mjs`（重复模式与规模）。

@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { ArchiveStore } from '../src/archive.js';
+import { ArchiveStore } from '../src/modules/archive/index.js';
 
-const ROOT = path.join(os.tmpdir(), 'blackhole-test');
+const ROOT = 'A:\\tongwen\\scratch\\blackhole-test';
 const ARCHIVE = path.join(ROOT, 'archive');
 const STATE = path.join(ROOT, 'state');
 
@@ -31,7 +30,7 @@ function makeEvents() {
           role: 'assistant',
           content: [
             { type: 'text', text: '收到，这条要逐字保留。' },
-            { type: 'tool-call', name: 'read', arguments: { path: '/tmp/x.md' } },
+            { type: 'tool-call', name: 'read', arguments: { path: 'A:\\x.md' } },
           ],
         },
       },

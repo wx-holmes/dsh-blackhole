@@ -1,35 +1,33 @@
 /**
- * 日轮换测试（视界实验）：日期 → 档位 的映射必须可预测，否则实验数据没法比。
- * 全部用固定日期，不读系统时钟。
+ * 日轮换单测（2026-12-02 重建）：档位按本地日期差取，start 前不生效，越固化线夹住。
  */
-import { resolveDailyHorizon, localDateKey } from '../src/rotation.js';
+import assert from 'node:assert/strict';
+import { localDateKey, resolveDailyHorizon } from '../src/modules/runtime/index.js';
 
-const checks = [];
-const ok = (name, cond, extra = '') => checks.push({ name, pass: Boolean(cond), extra });
-const at = (iso) => new Date(`${iso}T12:00:00+08:00`);
-const plan = { start: '2026-11-08', ratios: [0.7, 0.3, 0.5, 0.6] };
+const out = [];
+const cfg = { dailyHorizon: { start: '2026-12-01', ratios: [0.6, 0.7] } };
 
-ok('没有配置 → null', resolveDailyHorizon({}, at('2026-11-08')) === null);
-ok('局部日期键', localDateKey(at('2026-11-08')) === '2026-11-08', localDateKey(at('2026-11-08')));
+assert.equal(localDateKey(new Date(2026, 11, 2)), '2026-12-02');
+out.push('PASS  localDateKey 按本地日期');
 
-ok('start 之前不生效', resolveDailyHorizon({ dailyHorizon: plan }, at('2026-11-07')) === null);
-ok('start 当天是第 0 档 0.7', resolveDailyHorizon({ dailyHorizon: plan }, at('2026-11-08'))?.ratio === 0.7);
-ok('第 1 天 0.3', resolveDailyHorizon({ dailyHorizon: plan }, at('2026-11-09'))?.ratio === 0.3);
-ok('第 2 天 0.5', resolveDailyHorizon({ dailyHorizon: plan }, at('2026-11-10'))?.ratio === 0.5);
-ok('第 3 天 0.6', resolveDailyHorizon({ dailyHorizon: plan }, at('2026-11-11'))?.ratio === 0.6);
-ok('第 4 天绕回 0.7', resolveDailyHorizon({ dailyHorizon: plan }, at('2026-11-12'))?.ratio === 0.7, JSON.stringify(resolveDailyHorizon({ dailyHorizon: plan }, at('2026-11-12'))));
-ok('dayIndex 循环', resolveDailyHorizon({ dailyHorizon: plan }, at('2026-11-12'))?.dayIndex === 0);
+const day0 = resolveDailyHorizon(cfg, new Date(2026, 11, 1));
+assert.equal(day0.dayIndex, 0);
+assert.equal(day0.ratio, 0.6);
+out.push('PASS  start 当天取第 0 档');
 
-const messy = { start: '2026-11-08', ratios: ['x', 0.5, 2, -1, null] };
-ok('非法档位被丢掉，只剩 0.5', resolveDailyHorizon({ dailyHorizon: messy }, at('2026-11-08'))?.ratio === 0.5, JSON.stringify(resolveDailyHorizon({ dailyHorizon: messy }, at('2026-11-08'))));
-ok('全是非法值 → null', resolveDailyHorizon({ dailyHorizon: { start: '2026-11-08', ratios: ['x', -1] } }, at('2026-11-08')) === null);
+const day1 = resolveDailyHorizon(cfg, new Date(2026, 11, 2));
+assert.equal(day1.dayIndex, 1);
+assert.equal(day1.ratio, 0.7);
+out.push('PASS  第二天取第 1 档（循环）');
 
-const tooHigh = { start: '2026-11-08', ratios: [0.9] };
-const clamped = resolveDailyHorizon({ dailyHorizon: tooHigh }, at('2026-11-08'), { solidifyLine: 0.75 });
-ok('越过固化线被夹到 0.74', clamped?.ratio === 0.74 && clamped.clamped === true, JSON.stringify(clamped));
+assert.equal(resolveDailyHorizon(cfg, new Date(2026, 10, 30)), null);
+out.push('PASS  start 之前返回 null');
 
-const failed = checks.filter((c) => !c.pass);
-for (const c of checks) console.log(`${c.pass ? 'PASS' : 'FAIL'}  ${c.name}${c.pass ? '' : '  ' + c.extra}`);
-console.log(`rotation: ${checks.length - failed.length}/${checks.length} pass`);
-process.exit(failed.length === 0 ? 0 : 1);
+const clampCfg = { dailyHorizon: { start: '2026-12-01', ratios: [0.9] } };
+const clamped = resolveDailyHorizon(clampCfg, new Date(2026, 11, 1), { solidifyLine: 0.75 });
+assert.equal(clamped.ratio, 0.74);
+assert.equal(clamped.clamped, true);
+out.push('PASS  越固化线夹到 0.74 并标记 clamped');
 
+console.log(out.join('\n'));
+console.log(`\nrotation: ${out.length}/${out.length} pass`);

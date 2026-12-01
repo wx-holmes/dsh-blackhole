@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
-import { fadeContent, fadeRange, resolveFadeConfig, FADE_MARKER, codePointLength } from '../src/fade.js';
+import { fadeContent, fadeRange, resolveFadeConfig, FADE_MARKER, codePointLength } from '../src/modules/fold/index.js';
 
 process.env.BLACKHOLE_TRACE = path.join(os.tmpdir(), `bh-fade-${process.pid}.log`);
 process.env.BLACKHOLE_SAMPLE = path.join(os.tmpdir(), `bh-sample-${path.basename(process.argv[1] ?? 'test')}-${process.pid}.jsonl`);
