@@ -24,7 +24,7 @@ for (const space of spaces) {
   const text = execFileSync(NODE, [BANK, '--emit', round, '--space', space], { encoding: 'utf8' }).trim();
   if (!go) { console.log(`[干跑] ${space}: ${text.length} 字`); continue; }
   try {
-    const out = execFileSync(NODE, [SAY, '--to', space, '--text', text], { encoding: 'utf8' }).trim();
+    const out = execFileSync(NODE, [SAY, '--to', space, '--text', text, '--talk'], { encoding: 'utf8' }).trim();
     ok++;
     console.log(`✓ ${space}`);
   } catch (e) {

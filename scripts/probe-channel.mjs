@@ -37,7 +37,7 @@ for (const space of SPACES) {
   }
   const t0 = Date.now();
   try {
-    const out = execFileSync(NODE, [SAY, '--to', space, '--text', TEXT], { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 }).trim();
+    const out = execFileSync(NODE, [SAY, '--to', space, '--text', TEXT, '--talk'], { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 }).trim();
     const ms = Date.now() - t0;
     ok++;
     rows.push(`| ${new Date(Date.now() + 8 * 3600e3).toISOString().slice(11, 19)} | ${space} | ✓ | ${ms}ms |`);

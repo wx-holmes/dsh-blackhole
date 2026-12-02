@@ -5,7 +5,7 @@
   "kind": "inner",
   "status": "online",
   "owner": "黑洞时空",
-  "updatedAt": "2026-12-01T21:07:15.477Z",
+  "updatedAt": "2026-12-02T20:55:44.806Z",
   "_说明": "上下文压缩后端。本名片只给只读能力——压缩/归档写盘由黑洞自己做，书同文不代写。events 由黑洞引擎在压缩生命周期里追加：compact.archived（归档成功，info）/ compact.skipped（段太窄跳过，info）/ archive.failed（压缩失败、原文已保留，warn）；字段按联动契约 §2.2，书同文按 offset 增量读进账本。",
   "_四插头": "头：4 项 sideEffect=read 能力（索引 / 索引机器版 / 归档说明 / 当前配置）。手：无——黑洞的写盘就是压缩本身，原文要先落 self 存档、再有摘要顶替，这条链不能停在等审批上；挂「手」等于每次压缩都过护城河的门，门那边一慢上下文就爆。脚：events.jsonl，一行一条、id 唯一（evt-dsh-blackhole-<毫秒base36><4位计数器>）。心：state/heartbeat.json，60 秒无条件重写（2026-11-07 加；此前用 trace.log 的 mtime，夜里空闲会被误判半死）。",
   "_为什么不带手": "同「_四插头」里手那一段：写盘即时性优先，不声明无害 write，合体接入清单 §五①选 A。",
@@ -32,7 +32,34 @@
         "看心跳",
         "心跳还在不在"
       ],
-      "sideEffect": "read"
+      "sideEffect": "read",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ts": {
+            "type": "string"
+          },
+          "tsMs": {
+            "type": "number"
+          },
+          "pid": {
+            "type": "number"
+          },
+          "plugin": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "errors": [
+        "E_FILE_NOT_FOUND",
+        "心跳文件暂时不可读（进程刚重启时）"
+      ]
     },
     {
       "name": "blackhole.index.read",
@@ -48,6 +75,18 @@
         "压缩索引",
         "查归档",
         "哪个会话压了哪段"
+      ],
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "string",
+        "description": "索引.md 的 Markdown 原文"
+      },
+      "errors": [
+        "E_FILE_NOT_FOUND"
       ]
     },
     {
@@ -63,6 +102,18 @@
         "看索引机器版",
         "索引 jsonl",
         "查索引数据"
+      ],
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "string",
+        "description": "index.jsonl 的 JSONL 原文（一行一卡）"
+      },
+      "errors": [
+        "E_FILE_NOT_FOUND"
       ]
     },
     {
@@ -78,6 +129,18 @@
         "看归档规则",
         "归档说明",
         "原文怎么恢复"
+      ],
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "string",
+        "description": "归档区 README 原文"
+      },
+      "errors": [
+        "E_FILE_NOT_FOUND"
       ]
     },
     {
@@ -93,6 +156,18 @@
         "看黑洞配置",
         "阈值是多少",
         "看阈值"
+      ],
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "string",
+        "description": "cordis.patch.yml 的 YAML 原文"
+      },
+      "errors": [
+        "E_FILE_NOT_FOUND"
       ]
     },
     {
@@ -108,6 +183,18 @@
         "看冷库清单",
         "冷库有哪些片",
         "查冷库"
+      ],
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "string",
+        "description": "冷库 manifest.jsonl 原文（一行一片）"
+      },
+      "errors": [
+        "E_FILE_NOT_FOUND"
       ]
     },
     {
@@ -126,6 +213,110 @@
         "查历史",
         "找压缩前原文",
         "上下文检索"
+      ],
+      "input": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "关键词（必填）"
+          },
+          "limit": {
+            "type": "number",
+            "description": "最多返回几条，默认 8"
+          },
+          "includeNoise": {
+            "type": "number",
+            "description": "0/1：是否连 tier=noise 的卡一起返回，默认 0"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "query": {
+            "type": "string"
+          },
+          "terms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "scanned": {
+            "type": "number"
+          },
+          "count": {
+            "type": "number"
+          },
+          "hits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "cardId": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string"
+                },
+                "range": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "summary": {
+                  "type": "string"
+                },
+                "rationale": {
+                  "type": "string"
+                },
+                "structure": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "src": {
+                  "type": "string",
+                  "description": "折叠原文归档文件路径"
+                },
+                "tier": {
+                  "type": "string"
+                },
+                "score": {
+                  "type": "number"
+                },
+                "coverage": {
+                  "type": "number"
+                },
+                "hit": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "additionalProperties": true
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "errors": [
+        "E_EMPTY_QUERY（query 为空，HTTP 400）",
+        "E_HTTP（检索口没起来或请求失败）"
       ]
     }
   ],
@@ -172,5 +363,17 @@
       }
     ]
   },
-  "_模块矩阵": "2026-12-02：src 按功能拆 10 模块（base/events/runtime/archive/cards/region/fold/coldstore/blocks/api），入口只 import 模块出口；单测 25/25、自检 5/5"
+  "_模块矩阵": "2026-12-02：src 按功能拆 10 模块（base/events/runtime/archive/cards/region/fold/coldstore/blocks/api），入口只 import 模块出口；单测 25/25、自检 5/5",
+  "composition": {
+    "kind": "optional",
+    "requires": [],
+    "note": "黑洞不调用别的器官（压缩/归档/检索都在自己进程里完成）；归档与冷库写到 A:\\tongwen\\self\\context 只是路径约定，书同文不在也能压缩，只是没人读账本"
+  },
+  "lifecycle": {
+    "probe": {
+      "ability": "blackhole.status.read",
+      "args": {},
+      "timeoutMs": 5000
+    }
+  }
 }
