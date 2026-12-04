@@ -1,13 +1,6 @@
 // fold/config-split：把插件配置拆成「黑洞自己的」和「父类认识的」。
-//
-// 2026-12-05 事故：新增 cremate 键只加进 cordis.patch.yml 和 fold 模块，
-// 忘了加进 index.js 的 BLACKHOLE_ONLY_KEYS，父类 BasicCompactionEngine 的
-// validateKeys 抛 unknown key；ctx.plugin 延迟实例化把异常吞了，引擎没构造，
-// 整个压缩静默失效。
-//
-// 这里改成「以父类 schema 为准」：父类 Config 是 schemastery z.object，
-// Config.dict 是它认识的键表；只把父类认识的键交给它，其余一律留在黑洞。
-// 父类 schema 拿不到时退回旧的显式黑名单。
+// 以父类 schema 为准：父类 Config.dict 是它认识的键表，只交这些，其余留在黑洞；
+// schema 拿不到时退回显式黑名单。2026-12-05 事故（cremate 漏白名单）的修法。
 
 /** 父类认识的配置键；拿不到返回 null（调用方退回黑名单）。 */
 export function parentConfigKeys(Base) {

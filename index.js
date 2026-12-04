@@ -13,8 +13,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { ArchiveStore } from './src/modules/archive/index.js';
-import { makeBlackholeEngine, trace } from './src/modules/fold/index.js';
-import { buildBaseConfig } from './src/modules/fold/config-split.js';
+import { buildBaseConfig, makeBlackholeEngine, trace } from './src/modules/fold/index.js';
+
 import { startHeartbeat } from './src/modules/runtime/index.js';
 import { refreshDailyHorizon, resolveDailyHorizon } from './src/modules/runtime/index.js';
 import { startHttpSearch } from './src/modules/cards/index.js';
