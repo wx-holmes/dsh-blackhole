@@ -154,8 +154,10 @@ const resultMsg = (seq, content) => ({
     append: (type, data, opts) => calls.push({ type, data, opts }),
   };
   const traceLines = [];
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bh-cremate-dry-'));
   const engine = {
     _lastCremate: null,
+    archive: { stateRoot: tmp },
     limits: { cremate: { enabled: true, dryRun: true, minBytes: 512, maxBlocks: 8, maxRatio: 1, keepRecentRatio: 0 } },
     nodesOf: () => [{ seq: 3 }, { seq: 5 }],
   };
@@ -165,7 +167,12 @@ const resultMsg = (seq, content) => ({
   assert.equal(calls.length, 0, 'dryRun 不落盘');
   assert.ok(engine._lastCremate?.candidates >= 1);
   assert.ok(traceLines.some((l) => l.includes('cremate:')), 'trace 有记录');
-  out.push('PASS  引擎入口 dryRun：记候选、不落盘');
+  const sampleFile = path.join(tmp, 'state', 'cremate-samples.jsonl');
+  assert.ok(fs.existsSync(sampleFile), 'dryRun 要写样本');
+  const sample = JSON.parse(fs.readFileSync(sampleFile, 'utf8').trim().split('\n')[0]);
+  assert.ok(sample.candidates >= 1 && sample.byProof?.dup >= 1, '样本里带候选与证明分类');
+  fs.rmSync(tmp, { recursive: true, force: true });
+  out.push('PASS  引擎入口 dryRun：记候选、写样本、不落盘');
 }
 
 // 9) 引擎入口：apply 落盘并计数

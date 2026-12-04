@@ -15,6 +15,8 @@
 // 端口：
 //   planCremation({ events, ...限制 }) -> { cuts, savedBytes, intervalBytes, candidates }
 //   applyCremation({ session, cuts, meter, trace }) -> { removed, charsSaved }
+import fs from 'node:fs';
+import path from 'node:path';
 import { trace as defaultTrace } from './trace.js';
 
 const PATH_RE = /[A-Za-z]:\\[^\s"'`<>|*?，。；：、（）()\[\]{}]+/g;
@@ -284,6 +286,27 @@ export async function cremateSurface({ engine, session, store = null, trace = de
     summary.applied = applyCremation({ session, cuts: applCuts, store: blocks, sessionId: session?.id ?? '', trace });
   }
   engine._lastCremate = summary;
+  // 样本记录（2026-12-04 主人要：做好样本、不着急变；先记帧，不删东西）
+  try {
+    if (cfg.sample !== false && engine.archive?.stateRoot) {
+      const dir = path.join(engine.archive.stateRoot, 'state');
+      fs.mkdirSync(dir, { recursive: true });
+      const row = {
+        ts: new Date().toISOString(),
+        at: Date.now(),
+        session: String(session?.id ?? '').slice(0, 28),
+        candidates: summary.candidates,
+        cuts: summary.cuts,
+        bytes: summary.bytes,
+        byProof: summary.byProof,
+        dryRun: summary.dryRun,
+        applyProofs: summary.applyProofs,
+      };
+      fs.appendFileSync(path.join(dir, 'cremate-samples.jsonl'), JSON.stringify(row) + '\n', 'utf8');
+    }
+  } catch {
+    /* 样本写失败不影响主流程 */
+  }
   trace(`  cremate: candidates=${summary.candidates} cuts=${summary.cuts} bytes=${summary.bytes} dryRun=${cfg.dryRun}`);
   if (summary.applied) trace(`  cremate applied: removed=${summary.applied.removed} charsSaved=${summary.applied.charsSaved} seqs=${summary.applied.seqs.join(',')}`);
   return summary;
