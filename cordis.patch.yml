@@ -104,6 +104,13 @@
           # 重读/过期读会丢原文，默认只观察；要开就写进 applyProofs
           applyProofs: ["dup"]
 
+        # 归档过期清理（2026-12-05）：默认只出报告，apply 需显式 --yes。
+        # 候选=过期+没被卡片引用+不在白名单；退休先压 tar.gz 再删，台账在 state/retired.jsonl
+        retention:
+          enabled: true
+          mode: "report"
+          days: 90
+
         # 检索口（2026-12-01）：折叠索引卡的只读 HTTP 口，给枢纽的 http 能力用。
         # 只绑 127.0.0.1；端口冲突时只记日志，不影响压缩。
         httpSearch:
