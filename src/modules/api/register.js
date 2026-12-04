@@ -1,7 +1,7 @@
 // api/register：把工具挂到 ctx.tools（注册失败只记日志，不影响压缩）
 import { makeBlockTools } from './specs.js';
 
-export function registerBlockTools(scope, config = {}, logger = null) {
+export function registerBlockTools(scope, config = {}, logger = null, engineStatus = null) {
   if (!scope?.tools?.register) {
     logger?.warn?.('blackhole: tools 服务不在，跳过块工具注册（不影响压缩）');
     return [];
@@ -9,7 +9,7 @@ export function registerBlockTools(scope, config = {}, logger = null) {
   // 块仓构造失败（没配 stateRoot / blocksRoot）也只跳过工具，不能把 apply() 带崩。
   let specs;
   try {
-    specs = makeBlockTools(config);
+    specs = makeBlockTools(config, engineStatus);
   } catch (error) {
     logger?.warn?.(`blackhole: 块仓初始化失败，跳过块工具（不影响压缩）：${error?.message ?? error}`);
     return [];

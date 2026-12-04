@@ -58,6 +58,24 @@ check('load.json 新鲜 + 工具 6 个', () => {
   return `at=${load.at} tools=${load.tools.length} searchHttp=${load.searchHttp ?? '空'}`;
 });
 
+check('压缩引擎已构造（load.engine.ok + trace 有 constructor）', () => {
+  const load = JSON.parse(fs.readFileSync(`${STATE}\\load.json`, 'utf8'));
+  const engine = load.engine ?? {};
+  if (engine.ok !== true) throw new Error(`engine.ok=${engine.ok ?? '缺失'} ${engine.error ?? ''}`.trim());
+  // 二次确认：apply 之后 trace 里应有 constructor 行（防 load.engine 被旧值补写骗过）
+  const traceFile = load.trace ?? 'A:\\dsh-plugins\\dsh-blackhole\\trace.log';
+  if (fs.existsSync(traceFile)) {
+    const since = Date.parse(load.at) - 5000;
+    const lines = fs.readFileSync(traceFile, 'utf8').split('\n').slice(-400);
+    const hit = lines.some((line) => {
+      const m = /^(\d{4}-\d\d-\d\dT[\d:.]+Z) constructor: auto=/.exec(line);
+      return m && Date.parse(m[1]) >= since;
+    });
+    if (!hit) throw new Error('trace 里没有 apply 之后的 constructor: auto= 行');
+  }
+  return `engine.ok=${engine.ok} checkedAt=${engine.checkedAt ?? '?'}`;
+});
+
 check('心跳 < 5 分钟', () => {
   const hb = JSON.parse(fs.readFileSync(`${STATE}\\state\\heartbeat.json`, 'utf8'));
   const ageMin = (Date.now() - hb.tsMs) / 60000;

@@ -14,6 +14,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { ArchiveStore } from './src/modules/archive/index.js';
 import { makeBlackholeEngine, trace } from './src/modules/fold/index.js';
+import { buildBaseConfig } from './src/modules/fold/config-split.js';
 import { startHeartbeat } from './src/modules/runtime/index.js';
 import { refreshDailyHorizon, resolveDailyHorizon } from './src/modules/runtime/index.js';
 import { startHttpSearch } from './src/modules/cards/index.js';
@@ -104,6 +105,10 @@ export async function apply(ctx, config = {}) {
   // 以及窄段门槛 minCompactEvents / minCompactTokens、合体字段 events / owner
   // 必须先剥掉再交给父类，否则 Engine 构造抛错、compaction 服务静默没人提供，
   // 表面看「插件 active」但永远不压缩。
+  // 2026-12-05：引擎启动状态。ctx.plugin 是延迟实例化，结果只能异步拿；
+  // 记下来给 load.json / bh_status / 自检读（事故：构造失败时插件看起来全绿）。
+  const engineStatus = { ok: null, error: null, at: null, checkedAt: null };
+
   const BLACKHOLE_ONLY_KEYS = new Set([
     'eventHorizon',
     'solidifyLine',
@@ -148,19 +153,41 @@ export async function apply(ctx, config = {}) {
     'foldBypassStreak',
     'foldBypassHardCap',
   ]);
-  const baseConfig = {};
-  for (const [key, value] of Object.entries(config)) {
-    if (!BLACKHOLE_ONLY_KEYS.has(key)) baseConfig[key] = value;
-  }
+  // 2026-12-05：以父类 schema 为准拆配置；BlackholeOnlyKeys 只在 schema 拿不到时兜底。
+  const split = buildBaseConfig(config, { Base, BlackholeOnlyKeys: BLACKHOLE_ONLY_KEYS });
+  const baseConfig = split.baseConfig;
+  if (!split.parentKeys) trace('apply: 父类 Config.dict 不可用，退回黑名单过滤');
   trace(`apply: baseConfig=${JSON.stringify(baseConfig)}`);
+  if (split.dropped.length) trace(`apply: 留在黑洞（父类不认）的键: ${split.dropped.join(', ')}`);
 
   const Engine = makeBlackholeEngine(Base, config);
   try {
     // 2026-12-05：ctx.plugin 是延迟实例化，构造异常同步 catch 抓不到；
     // 挂一个失败回调把真实原因落进 trace（不要 await，否则 entry 会一起挂）。
     const started = ctx.plugin(Engine, baseConfig);
-    Promise.resolve(started).then(null, (error) => {
-      trace(`apply: Engine 启动失败 ${error?.message ?? error}`);
+    const settleEngineStatus = () => {
+      try {
+        const service = ctx.get?.('compaction');
+        if (service instanceof Engine) {
+          engineStatus.ok = true;
+          engineStatus.at = new Date().toISOString();
+        } else {
+          engineStatus.ok = false;
+          engineStatus.error = 'compaction 服务不是本引擎（未注册或被别的实现占用）';
+          trace(`apply: Engine 自检失败：${engineStatus.error}`);
+        }
+      } catch (error) {
+        engineStatus.ok = false;
+        engineStatus.error = `读 compaction 服务失败：${error?.message ?? error}`;
+        trace(`apply: Engine 自检失败：${engineStatus.error}`);
+      }
+      engineStatus.checkedAt = new Date().toISOString();
+    };
+    Promise.resolve(started).then(settleEngineStatus, (error) => {
+      engineStatus.ok = false;
+      engineStatus.error = String(error?.message ?? error);
+      engineStatus.checkedAt = new Date().toISOString();
+      trace(`apply: Engine 启动失败 ${engineStatus.error}`);
     });
     trace('apply: ctx.plugin(Engine) OK');
   } catch (error) {
@@ -200,7 +227,7 @@ export async function apply(ctx, config = {}) {
   // 注册失败只记日志——压缩主链路不依赖工具。
   let registeredTools = [];
   try {
-    const registered = registerBlockTools(ctx, config, ctx?.logger);
+    const registered = registerBlockTools(ctx, config, ctx?.logger, () => ({ ...engineStatus }));
     registeredTools = registered;
     trace(`apply: block tools registered: ${registered.join(', ') || '(none)'}`);
   } catch (error) {
@@ -259,8 +286,26 @@ export async function apply(ctx, config = {}) {
         ? `http://${config.httpSearch?.host ?? '127.0.0.1'}:${Number(config.httpSearch?.port ?? 18788)}`
         : null,
       trace: process.env.BLACKHOLE_TRACE ?? null,
+      engine: { ...engineStatus },
     };
-    writeFileSync(path.join(stateRoot, 'load.json'), JSON.stringify(marker, null, 2), 'utf8');
+    const markerPath = path.join(stateRoot, 'load.json');
+    writeFileSync(markerPath, JSON.stringify(marker, null, 2), 'utf8');
+    // 引擎是延迟构造的：等状态落定后再补写一次 load.json（自检靠这个字段）。
+    const patchEngineStatus = () => {
+      try {
+        if (engineStatus.ok === null) return;
+        const current = JSON.parse(readFileSync(markerPath, 'utf8'));
+        current.engine = { ...engineStatus };
+        writeFileSync(markerPath, JSON.stringify(current, null, 2), 'utf8');
+      } catch {
+        /* 补写失败不影响主流程，下一次 apply 会覆盖 */
+      }
+    };
+    for (const delay of [300, 2000]) {
+      const timer = setTimeout(patchEngineStatus, delay);
+      timer.unref?.();
+      ctx?.effect?.(() => () => clearTimeout(timer));
+    }
   } catch (error) {
     trace(`apply: load marker FAILED ${error?.message ?? error}`);
   }

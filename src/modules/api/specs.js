@@ -5,7 +5,8 @@ import { ColdStore } from '../coldstore/index.js';
 import { EVENT_TYPE, appendEvent } from '../events/index.js';
 import { DEFAULT_COLD_STORE, compactionStats, failure, output } from './helpers.js';
 
-export function makeBlockTools(config = {}) {
+export function makeBlockTools(config = {}, engineStatus = null) {
+  const engineInfo = typeof engineStatus === 'function' ? engineStatus : () => null;
   const stateRoot = config.stateRoot;
   const prefix = config.toolPrefix == null ? 'bh' : String(config.toolPrefix);
   const name = (base) => (prefix ? `${prefix}_${base}` : base);
@@ -184,7 +185,7 @@ export function makeBlockTools(config = {}) {
       timeoutMs: 15000,
       async execute() {
         try {
-          return { ok: true, ...store.status(), compaction: compactionStats(config) };
+          return { ok: true, ...store.status(), engine: engineInfo(), compaction: compactionStats(config) };
         } catch (error) {
           return failure(error);
         }
