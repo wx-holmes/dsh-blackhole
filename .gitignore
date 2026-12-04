@@ -6,4 +6,5 @@ trace.log.old
 scratch-*
 *.bak-*
 archive/versions/
+.probe/
 

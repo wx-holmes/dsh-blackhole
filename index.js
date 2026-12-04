@@ -137,6 +137,10 @@ export async function apply(ctx, config = {}) {
     'httpSearch',
     // 重复触发（2026-12-01）：重复信息超标就提前折；父类不认识
     'dedup',
+    // 焚化（2026-12-03）：确定性删除死工具结果，父类不认识。
+    // 2026-12-05：漏了这一行，父类 validateKeys 抛 unknown key "cremate"，
+    // 引擎构造失败但 ctx.plugin 是延迟执行、异常被吞，表现成「插件活着但不压缩」。
+    'cremate',
     // 折叠冷却（2026-11-09，治忙时空追尾折叠）——父类不认识
     'foldCooldownMs',
     'foldCooldownMax',
@@ -152,7 +156,12 @@ export async function apply(ctx, config = {}) {
 
   const Engine = makeBlackholeEngine(Base, config);
   try {
-    ctx.plugin(Engine, baseConfig);
+    // 2026-12-05：ctx.plugin 是延迟实例化，构造异常同步 catch 抓不到；
+    // 挂一个失败回调把真实原因落进 trace（不要 await，否则 entry 会一起挂）。
+    const started = ctx.plugin(Engine, baseConfig);
+    Promise.resolve(started).then(null, (error) => {
+      trace(`apply: Engine 启动失败 ${error?.message ?? error}`);
+    });
     trace('apply: ctx.plugin(Engine) OK');
   } catch (error) {
     trace(`apply: ctx.plugin(Engine) THREW ${error?.message ?? error}`);
