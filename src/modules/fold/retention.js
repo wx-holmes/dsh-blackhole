@@ -50,7 +50,7 @@ export function readRetiredManifest(file) {
 export function collectRetentionCandidates({
   archiveRoot,
   indexFiles = [],
-  days = 90,
+  days = 60,
   whitelist = DEFAULT_WHITELIST,
   retiredManifest = null,
   now = Date.now(),

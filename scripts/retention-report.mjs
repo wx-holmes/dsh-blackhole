@@ -3,7 +3,7 @@
  * 归档过期报告（只读）：哪些归档已经超过保留期、没被卡片引用、不在白名单。
  *
  * 用法：
- *   node scripts/retention-report.mjs                    # 默认 90 天
+ *   node scripts/retention-report.mjs                    # 默认 60 天
  *   node scripts/retention-report.mjs --days 60 --json
  *
  * 只看不删；要退休跑 scripts/retention-apply.mjs（默认也要 --yes）。
@@ -19,7 +19,7 @@ const flag = (n, d) => {
 };
 const archiveRoot = flag('archiveRoot', 'A:\\tongwen\\self\\context');
 const stateRoot = flag('stateRoot', 'A:\\dsh-home\\blackhole');
-const days = Number(flag('days', '90')) || 90;
+const days = Number(flag('days', '60')) || 90;
 const json = argv.includes('--json');
 
 const result = collectRetentionCandidates({

@@ -109,7 +109,7 @@
         retention:
           enabled: true
           mode: "report"
-          days: 90
+          days: 60
 
         # 检索口（2026-12-01）：折叠索引卡的只读 HTTP 口，给枢纽的 http 能力用。
         # 只绑 127.0.0.1；端口冲突时只记日志，不影响压缩。

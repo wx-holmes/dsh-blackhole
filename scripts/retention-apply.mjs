@@ -4,7 +4,7 @@
  *
  * 用法：
  *   node scripts/retention-apply.mjs                 # 只打印计划
- *   node scripts/retention-apply.mjs --yes           # 真退休（默认 90 天）
+ *   node scripts/retention-apply.mjs --yes           # 真退休（默认 60 天）
  *   node scripts/retention-apply.mjs --days 60 --yes
  *
  * 安全：候选 = 过期 + 没被卡片引用 + 不在白名单；先压进 <stateRoot>/retired/retired-YYYY-MM.tar.gz，
@@ -21,7 +21,7 @@ const flag = (n, d) => {
 };
 const archiveRoot = flag('archiveRoot', 'A:\\tongwen\\self\\context');
 const stateRoot = flag('stateRoot', 'A:\\dsh-home\\blackhole');
-const days = Number(flag('days', '90')) || 90;
+const days = Number(flag('days', '60')) || 90;
 const yes = argv.includes('--yes');
 const mb = (n) => `${(n / 1048576).toFixed(1)} MB`;
 
