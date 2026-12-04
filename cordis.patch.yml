@@ -90,6 +90,17 @@
           fadeMaxRatio: 0.35
           fadeKeepRecentRatio: 0.2
 
+        # 焚化（2026-12-03，吸收记忆焚化工的「删整条 + 回执」思路）：
+        # 只删能证明已死的工具结果（重复 / 重读取代 / 过期读），整条换一条回执；
+        # 先 dryRun 记候选，看几天 trace 再决定 apply。
+        cremate:
+          enabled: true
+          dryRun: true
+          minBytes: 512
+          maxBlocks: 8
+          maxRatio: 0.15
+          keepRecentRatio: 0.1
+
         # 检索口（2026-12-01）：折叠索引卡的只读 HTTP 口，给枢纽的 http 能力用。
         # 只绑 127.0.0.1；端口冲突时只记日志，不影响压缩。
         httpSearch:

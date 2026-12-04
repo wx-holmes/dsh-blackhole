@@ -1,6 +1,7 @@
 // fold/if-needed：要不要折、折哪段（决策层）
 // 2026-12-02 从 engine.js 按方法拆出（模块矩阵 B3），逻辑零改动。
 import { analyze as analyzeDedup, shouldTriggerDedup } from './dedup.js';
+import { cremateSurface } from './cremate.js';
 import { trace } from './trace.js';
 
 export async function compactIfNeeded(engine, agent, trigger, signal) {
@@ -40,6 +41,14 @@ export async function compactIfNeeded(engine, agent, trigger, signal) {
           trace(`  measurement: ${JSON.stringify(measurement ?? null)}`);
         } catch (error) {
           trace(`  measure failed: ${error?.message ?? error}`);
+        }
+
+        // 2.5) 焚化（2026-12-03）：确定性删除已死的工具结果，整条换回执。
+        // 只删能证明的（重复 / 重读取代 / 过期读），默认 dryRun 只记候选。
+        try {
+          if (engine.limits?.cremate?.enabled) cremateSurface({ engine, session, trace });
+        } catch (error) {
+          trace(`  cremate failed: ${error?.message ?? error}`);
         }
 
         // 3) 阈值实际取了多少

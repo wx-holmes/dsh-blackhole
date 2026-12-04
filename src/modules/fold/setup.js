@@ -33,6 +33,16 @@ export function setupState(engine, options = {}) {
           minSurfaceTokens: Number(options?.dedup?.minSurfaceTokens ?? 120000),
           forcedThreshold: Number(options?.dedup?.forcedThreshold ?? 0.2),
         },
+        // 焚化（2026-12-03）：确定性删除已死的工具结果，整条换回执。
+        // 默认关闭；开了先 dryRun 记候选，确认无误再 apply。
+        cremate: {
+          enabled: options?.cremate?.enabled === true,
+          dryRun: options?.cremate?.dryRun !== false,
+          minBytes: Number(options?.cremate?.minBytes ?? 512),
+          maxBlocks: Number(options?.cremate?.maxBlocks ?? 8),
+          maxRatio: Number(options?.cremate?.maxRatio ?? 0.15),
+          keepRecentRatio: Number(options?.cremate?.keepRecentRatio ?? 0.1),
+        },
         dedupFade: {
           enabled: options?.dedup?.fadeEnabled !== false,
           minChars: Number(options?.dedup?.fadeMinChars ?? 2000),

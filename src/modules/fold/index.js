@@ -11,6 +11,7 @@ export {
   pruneDuplicates,
   resolveFadeConfig,
 } from './fade.js';
+export { planCremation, applyCremation, buildCremateReceipt, cremateSurface, normalizeCremateText } from './cremate.js';
 export { worksetPath, writeWorkset } from './workset.js';
 export { createWorksetPrompt } from './workset-prompt.js';
 export { today } from '../region/index.js';
