@@ -42,6 +42,8 @@ export function setupState(engine, options = {}) {
           maxBlocks: Number(options?.cremate?.maxBlocks ?? 8),
           maxRatio: Number(options?.cremate?.maxRatio ?? 0.15),
           keepRecentRatio: Number(options?.cremate?.keepRecentRatio ?? 0.1),
+          // 连续性优先：默认只真删「重复」；重读/过期读要开就写进 applyProofs
+          applyProofs: Array.isArray(options?.cremate?.applyProofs) ? options.cremate.applyProofs : ['dup'],
         },
         dedupFade: {
           enabled: options?.dedup?.fadeEnabled !== false,

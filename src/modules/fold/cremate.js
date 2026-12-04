@@ -164,11 +164,12 @@ export function planCremation({
 }
 
 /** 回执：一眼能看到「删了哪条、为什么、去哪找」。 */
-export function buildCremateReceipt({ seq, reason = '', foldRange = '' } = {}) {
+export function buildCremateReceipt({ seq, reason = '', foldRange = '', blockId = '' } = {}) {
   const bits = [`已焚化：seq ${seq ?? '?'}`];
   if (reason) bits.push(reason);
   if (foldRange) bits.push(`折叠区间 ${foldRange}`);
-  bits.push('原始输出仍在会话日志，折叠后按 seq 可在归档找回');
+  if (blockId) bits.push(`原文块 ${blockId.split('_').slice(-2).join('_')}（bh_restore 可取回）`);
+  else bits.push('原始输出仍在会话日志，折叠后按 seq 可在归档找回');
   return `[${bits.join(' · ')}]`;
 }
 
@@ -177,6 +178,8 @@ export function applyCremation({
   session,
   cuts = [],
   foldRange = '',
+  store = null,
+  sessionId = '',
   trace = defaultTrace,
 } = {}) {
   const result = { removed: 0, charsSaved: 0, seqs: [] };
@@ -195,7 +198,22 @@ export function applyCremation({
       continue;
     }
     const text = resultText(event);
-    const receipt = [{ type: 'text', text: buildCremateReceipt({ seq: cut.seq, reason: cut.reason, foldRange }) }];
+    // 连续性优先：删之前先把原文存进块仓，回执带块 id（bh_restore 一条命令可取回）。
+    let blockId = '';
+    if (store) {
+      try {
+        const block = store.put({
+          content: text,
+          title: `焚化原文 seq ${cut.seq}`,
+          source: `cremate:${sessionId || 'session'}:${cut.seq}`,
+          tags: ['cremate'],
+        });
+        blockId = block?.id ?? '';
+      } catch (error) {
+        trace(`  cremate store skip ${cut.seq}: ${error?.message ?? error}`);
+      }
+    }
+    const receipt = [{ type: 'text', text: buildCremateReceipt({ seq: cut.seq, reason: cut.reason, foldRange, blockId }) }];
     try {
       session.append('compaction/prune', {
         shadowedRange: { start: cut.seq, end: cut.seq },
@@ -223,7 +241,7 @@ export function applyCremation({
  * 引擎入口：在当前会话表面上跑一轮焚化计划。
  * dryRun=true 只记候选（写 _lastCremate + trace），不碰表面。
  */
-export function cremateSurface({ engine, session, trace = defaultTrace } = {}) {
+export async function cremateSurface({ engine, session, store = null, trace = defaultTrace } = {}) {
   const cfg = engine?.limits?.cremate;
   if (!cfg?.enabled) return null;
   const nodes = engine.nodesOf?.(session) ?? [];
@@ -239,9 +257,31 @@ export function cremateSurface({ engine, session, trace = defaultTrace } = {}) {
     }
   }
   const plan = planCremation({ events, ...cfg });
-  const summary = { candidates: plan.candidates, cuts: plan.cuts.length, bytes: plan.savedBytes, dryRun: cfg.dryRun };
-  if (!cfg.dryRun && plan.cuts.length) {
-    summary.applied = applyCremation({ session, cuts: plan.cuts, trace });
+  const byProof = {};
+  for (const cut of plan.cuts) byProof[cut.proof] = (byProof[cut.proof] ?? 0) + 1;
+  // 连续性优先：默认只真删「重复」——同样的内容还在上下文里活着，删了也不会丢信息。
+  // 重读/过期读会丢原文，默认只观察；要开由 applyProofs 显式点名。
+  const allowed = new Set(Array.isArray(cfg.applyProofs) ? cfg.applyProofs : ['dup']);
+  const applCuts = cfg.dryRun ? [] : plan.cuts.filter((cut) => allowed.has(cut.proof));
+  const summary = {
+    candidates: plan.candidates,
+    cuts: plan.cuts.length,
+    bytes: plan.savedBytes,
+    byProof,
+    applyProofs: [...allowed],
+    dryRun: cfg.dryRun,
+  };
+  if (!cfg.dryRun && applCuts.length) {
+    let blocks = store;
+    if (!blocks) {
+      try {
+        const { BlockStore } = await import('../blocks/index.js');
+        blocks = new BlockStore({ stateRoot: engine.archive?.stateRoot });
+      } catch {
+        blocks = null;
+      }
+    }
+    summary.applied = applyCremation({ session, cuts: applCuts, store: blocks, sessionId: session?.id ?? '', trace });
   }
   engine._lastCremate = summary;
   trace(`  cremate: candidates=${summary.candidates} cuts=${summary.cuts} bytes=${summary.bytes} dryRun=${cfg.dryRun}`);

@@ -4,6 +4,9 @@
  * 限额（maxBlocks/maxRatio/keepRecentRatio）生效；回执带定位信息。
  */
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
   applyCremation,
   buildCremateReceipt,
@@ -156,7 +159,7 @@ const resultMsg = (seq, content) => ({
     limits: { cremate: { enabled: true, dryRun: true, minBytes: 512, maxBlocks: 8, maxRatio: 1, keepRecentRatio: 0 } },
     nodesOf: () => [{ seq: 3 }, { seq: 5 }],
   };
-  const summary = cremateSurface({ engine, session, trace: (l) => traceLines.push(l) });
+  const summary = await cremateSurface({ engine, session, trace: (l) => traceLines.push(l) });
   assert.ok(summary.cuts >= 1, 'dryRun 能算出候选');
   assert.equal(summary.dryRun, true);
   assert.equal(calls.length, 0, 'dryRun 不落盘');
@@ -178,16 +181,51 @@ const resultMsg = (seq, content) => ({
     deriveEventMessage: (event) => event.data.message,
     append: (type, data, opts) => calls.push({ type, data, opts }),
   };
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bh-cremate-'));
   const engine = {
     _lastCremate: null,
-    limits: { cremate: { enabled: true, dryRun: false, minBytes: 512, maxBlocks: 8, maxRatio: 1, keepRecentRatio: 0 } },
+    archive: { stateRoot: tmp },
+    limits: { cremate: { enabled: true, dryRun: false, applyProofs: ['dup'], minBytes: 512, maxBlocks: 8, maxRatio: 1, keepRecentRatio: 0 } },
     nodesOf: () => [{ seq: 3 }, { seq: 5 }],
   };
-  const summary = cremateSurface({ engine, session, trace: () => {} });
+  const summary = await cremateSurface({ engine, session, trace: () => {} });
   assert.equal(summary.applied.removed, 1, 'apply 只删重复的第二份');
   assert.equal(calls.length, 2, '先 prune 再替换');
   assert.ok(calls[1].data.message.content[0].text.includes('已焚化'));
-  out.push('PASS  引擎入口 apply：先 prune 再替换，回执落盘');
+  assert.ok(calls[1].data.message.content[0].text.includes('bh_restore'), '回执要带块仓召回路径');
+  fs.rmSync(tmp, { recursive: true, force: true });
+  out.push('PASS  引擎入口 apply：先存块仓、再 prune、再替换，回执带召回路径');
+}
+
+
+// 10) 连续性优先：默认 applyProofs=['dup']，过期读只观察不删
+{
+  const events = new Map([
+    [30, { seq: 30, type: 'assistant/message', data: { message: { content: [{ type: 'tool-call', name: 'read', arguments: { file_path: 'A:\\x\\s.js' } }] } } }],
+    [31, resultMsg(31, big('stale-read'))],
+    [32, { seq: 32, type: 'assistant/message', data: { message: { content: [{ type: 'tool-call', name: 'edit', arguments: { file_path: 'A:\\x\\s.js' } }] } } }],
+    [33, resultMsg(33, 'updated')],
+  ]);
+  const calls = [];
+  const session = {
+    id: 's-test',
+    eventAt: (seq) => events.get(seq),
+    deriveEventMessage: (event) => event.data.message,
+    append: (type, data, opts) => calls.push({ type, data, opts }),
+  };
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bh-cremate2-'));
+  const engine = {
+    _lastCremate: null,
+    archive: { stateRoot: tmp },
+    limits: { cremate: { enabled: true, dryRun: false, applyProofs: ['dup'], minBytes: 512, maxBlocks: 8, maxRatio: 1, keepRecentRatio: 0 } },
+    nodesOf: () => [{ seq: 30 }, { seq: 31 }, { seq: 32 }, { seq: 33 }],
+  };
+  const summary = await cremateSurface({ engine, session, trace: () => {} });
+  assert.ok(summary.cuts >= 1, '候选里有过期读');
+  assert.equal(summary.applied, undefined, '过期读默认不真删');
+  assert.equal(calls.length, 0, '表面没动');
+  fs.rmSync(tmp, { recursive: true, force: true });
+  out.push('PASS  连续性优先：过期读只观察，默认不删');
 }
 
 console.log(out.join('\n'));

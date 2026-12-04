@@ -46,7 +46,7 @@ export async function compactIfNeeded(engine, agent, trigger, signal) {
         // 2.5) 焚化（2026-12-03）：确定性删除已死的工具结果，整条换回执。
         // 只删能证明的（重复 / 重读取代 / 过期读），默认 dryRun 只记候选。
         try {
-          if (engine.limits?.cremate?.enabled) cremateSurface({ engine, session, trace });
+          if (engine.limits?.cremate?.enabled) await cremateSurface({ engine, session, trace });
         } catch (error) {
           trace(`  cremate failed: ${error?.message ?? error}`);
         }
