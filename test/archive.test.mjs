@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { ArchiveStore } from '../src/modules/archive/index.js';
 
-const ROOT = 'A:\\tongwen\\scratch\\blackhole-test';
+const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'bh-archive-test-'));
 const ARCHIVE = path.join(ROOT, 'archive');
 const STATE = path.join(ROOT, 'state');
 

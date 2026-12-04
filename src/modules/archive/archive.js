@@ -16,15 +16,9 @@ export const ARCHIVE_STATE = Object.freeze({
 });
 
 /**
- * 两阶段归档。
- *
- * 生命周期：staging → pending → committed / abandoned。
- * - staging：原文逐字落盘到临时文件，不推进水印。
- * - pending：记录已就绪、等待提交（替换成功后才能提交）。
- * - committed：替换落地，写正式文件、删临时文件与 pending 记录。
- * - abandoned：放弃本次，原文保留（改名 .abandoned），不删任何东西。
- *
- * 幂等键 = 区间 hash + 内容 hash + 调用幂等键；重复 stage 直接复用。
+ * 两阶段归档：staging → pending → committed / abandoned。
+ * staging 只写 staging 文件，commit 才落正式文件；abandoned 保留原文。
+ * 幂等键 = 区间 hash + 内容 hash + 调用幂等键，重复 stage 直接复用。
  */
 export class ArchiveStore {
   constructor({ archiveRoot, stateRoot, now = () => new Date(), pendingTtlMs = 10 * 60 * 1000 } = {}) {
@@ -34,7 +28,7 @@ export class ArchiveStore {
     this.pendingTtlMs = pendingTtlMs;
   }
 
-  /** 1) staging：计算哈希、写临时原文。 */
+  /** 1) staging：计算哈希、写 staging 原文。 */
   stage({ sid, date, start, end, events, callId }) {
     if (!Array.isArray(events) || events.length === 0) throw new Error('archive.stage: events 不能为空');
     const cHash = contentHash(events);
@@ -87,7 +81,7 @@ export class ArchiveStore {
     return record;
   }
 
-  /** 3) committed：替换成功后提交。写正式文件，清理临时文件，留一条提交索引用于幂等。 */
+  /** 3) committed：写正式文件、清 staging 文件，留提交索引用于幂等。 */
   commit(key) {
     const record = this.requirePending(key);
     const body = fs.readFileSync(record.stagingPath, 'utf8');
@@ -150,14 +144,22 @@ export class ArchiveStore {
   readPending(key) {
     const p = pendingPath({ stateRoot: this.stateRoot, key });
     if (!fs.existsSync(p)) return null;
-    return JSON.parse(fs.readFileSync(p, 'utf8'));
+    try {
+      return JSON.parse(fs.readFileSync(p, 'utf8'));
+    } catch {
+      return null;
+    }
   }
 
   /** 已提交索引（很小，保留用于幂等重放与审计）。 */
   readCommitted(key) {
     const p = path.join(this.stateRoot, ARCHIVE_STATE.COMMITTED, `${key}.json`);
     if (!fs.existsSync(p)) return null;
-    return JSON.parse(fs.readFileSync(p, 'utf8'));
+    try {
+      return JSON.parse(fs.readFileSync(p, 'utf8'));
+    } catch {
+      return null;
+    }
   }
 
   /** 状态流水：committed / abandoned 各留一份。 */
@@ -179,7 +181,14 @@ export class ArchiveStore {
     return fs
       .readdirSync(dir)
       .filter((name) => name.endsWith('.json'))
-      .map((name) => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')));
+      .map((name) => {
+        try {
+          return JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+        } catch {
+          return null;
+        }
+      })
+      .filter(Boolean);
   }
 
   writePending(record) {

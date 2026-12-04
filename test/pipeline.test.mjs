@@ -8,7 +8,7 @@ import { makeBlackholeEngine } from '../src/modules/fold/index.js';
 process.env.BLACKHOLE_TRACE = path.join(os.tmpdir(), `bh-trace-${path.basename(process.argv[1] ?? 'test')}-${process.pid}.log`);
 process.env.BLACKHOLE_SAMPLE = path.join(os.tmpdir(), `bh-sample-${path.basename(process.argv[1] ?? 'test')}-${process.pid}.jsonl`);
 
-const ROOT = 'A:\\tongwen\\scratch\\blackhole-pipeline';
+const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'bh-pipeline-test-'));
 const ARCHIVE = path.join(ROOT, 'archive');
 const STATE = path.join(ROOT, 'state');
 fs.rmSync(ROOT, { recursive: true, force: true });
