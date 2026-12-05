@@ -117,10 +117,12 @@ export function planDuplicatePrune({
   maxRatio = 0.35,
   keepRecentRatio = 0.2,
   allowedTypes = ['tool/result'],
+  nearEnabled = false,
 } = {}) {
   const list = Array.isArray(events) ? events : [];
   const keepFrom = Math.floor(list.length * (1 - keepRecentRatio));
   const byExact = new Map(); // 精确指纹 → 第一份 {seq, chars}
+  const byNear = new Map(); // 近似指纹（数字归一）→ 第一份
   const cuts = [];
   let intervalChars = 0;
 
@@ -133,17 +135,31 @@ export function planDuplicatePrune({
     if (chars < minChars) continue;
     const text = normalizeText(raw);
     const key = sha256(text);
+    const near = sha256(text.replace(/\d+/g, '#'));
     const first = byExact.get(key);
     if (!first) {
       byExact.set(key, { seq: event.seq, chars });
+      const nearFirst = byNear.get(near);
+      if (nearFirst && nearEnabled && !byExact.has(near)) {
+        // 结构相同、数字不同的近似重复：只在 nearEnabled 时剪，回执写清是近似
+        if (i < keepFrom) cuts.push({ seq: event.seq, keepSeq: nearFirst.seq, key: near.slice(0, 8), chars, kind: 'near' });
+      }
+      if (!nearFirst) byNear.set(near, { seq: event.seq, chars });
       continue;
     }
     if (i >= keepFrom) continue;
-    cuts.push({ seq: event.seq, keepSeq: first.seq, key: key.slice(0, 8), chars });
+    cuts.push({ seq: event.seq, keepSeq: first.seq, key: key.slice(0, 8), chars, kind: 'exact' });
   }
 
-  // 先保住最近的，再按块数/比例封顶
-  const limited = cuts.slice(0, maxBlocks);
+  // 先保住最近的，再按块数/比例封顶；同一 seq 只算一次（exact 优先）
+  const seenCuts = new Set();
+  const uniqueCuts = [];
+  for (const cut of cuts) {
+    if (seenCuts.has(cut.seq)) continue;
+    seenCuts.add(cut.seq);
+    uniqueCuts.push(cut);
+  }
+  const limited = uniqueCuts.slice(0, maxBlocks);
   const budget = intervalChars * maxRatio;
   const out = [];
   let savedChars = 0;
@@ -175,8 +191,8 @@ export function shouldTriggerDedup(stats, config = {}) {
 }
 
 /** 去重回执：删的是重复副本，首份还在；原文存块仓，可取回。 */
-export function buildDedupReceipt({ seq, keepSeq, blockId = '' } = {}) {
-  const bits = [`已去重：seq ${seq ?? '?'} 是重复副本`];
+export function buildDedupReceipt({ seq, keepSeq, blockId = '', kind = 'exact' } = {}) {
+  const bits = [`已去重：seq ${seq ?? '?'} 是${kind === 'near' ? '近似重复（数字已归一）' : '完全重复'}副本`];
   if (keepSeq) bits.push(`首份 seq ${keepSeq} 仍在`);
   if (blockId) bits.push(`原文块 ${blockId.split('_').slice(-2).join('_')}（bh_restore 可取回）`);
   return `[${bits.join(' · ')}]`;
@@ -217,7 +233,7 @@ export function applyDedupCuts({ session, cuts = [], store = null, sessionId = '
         trace(`  dedup store skip ${cut.seq}: ${error?.message ?? error}`);
       }
     }
-    const receipt = [{ type: 'text', text: buildDedupReceipt({ seq: cut.seq, keepSeq: cut.keepSeq, blockId }) }];
+    const receipt = [{ type: 'text', text: buildDedupReceipt({ seq: cut.seq, keepSeq: cut.keepSeq, blockId, kind: cut.kind }) }];
     try {
       session.append('compaction/prune', {
         shadowedRange: { start: cut.seq, end: cut.seq },

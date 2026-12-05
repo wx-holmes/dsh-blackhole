@@ -122,6 +122,21 @@ const results = [];
   results.push('PASS  直剪只动目标块且回执可追溯');
 }
 
+
+// 10) 近似重复：默认不剪，nearEnabled 时才剪，回执标近似
+{
+  const body2 = 'const value = 1000;'.repeat(200);
+  const nearA = { seq: 11, type: 'tool/result', data: { message: { content: [{ type: 'text', text: body2 + ' timeout 1000' }] } } };
+  const nearB = { seq: 12, type: 'tool/result', data: { message: { content: [{ type: 'text', text: body2 + ' timeout 2000' }] } } };
+  const off = planDuplicatePrune({ events: [nearA, nearB], minChars: 2000 });
+  assert.equal(off.cuts.length, 0);
+  const on = planDuplicatePrune({ events: [nearA, nearB], minChars: 2000, nearEnabled: true, maxRatio: 1, keepRecentRatio: 0 });
+  assert.equal(on.cuts.length, 1);
+  assert.equal(on.cuts[0].kind, 'near');
+  assert.equal(on.cuts[0].keepSeq, 11);
+  results.push('PASS  近似重复默认不剪，nearEnabled 才剪');
+}
+
 console.log(results.join('\n'));
 console.log(`\ndedup: ${results.length}/${results.length} pass`);
 

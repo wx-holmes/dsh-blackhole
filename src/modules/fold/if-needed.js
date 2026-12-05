@@ -138,6 +138,7 @@ export async function compactIfNeeded(engine, agent, trigger, signal) {
                 maxBlocks: Number(cfg.fadeMaxBlocks ?? 16),
                 maxRatio: Number(cfg.fadeMaxRatio ?? 0.35),
                 keepRecentRatio: Number(cfg.fadeKeepRecentRatio ?? 0.2),
+                nearEnabled: cfg.nearEnabled !== false,
               });
               if (plan.cuts.length) {
                 let blocks = null;
@@ -174,7 +175,11 @@ export async function compactIfNeeded(engine, agent, trigger, signal) {
                   }
                 );
               } else {
-                trace('  dedup: 命中但只有近似重复，没有可整条剪的块，不动');
+                trace('  dedup: 命中但没有可整条剪的块（完全重复为空），不动');
+              writeDedupSample(
+                path.join(String(engine.archive?.stateRoot ?? 'A:\\dsh-home\\blackhole'), 'state', 'dedup-samples.jsonl'),
+                { ts: Date.now(), session: session?.id ?? '', surface: surfaceTokens, dupTokens: dedupStats.dupTokens, ratio: Number(dedupStats.ratio.toFixed(4)), groups: dedupStats.groups, planned: 0, removed: 0, charsSaved: 0, seqs: [] }
+              );
               }
             }
           }

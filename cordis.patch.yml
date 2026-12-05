@@ -96,6 +96,7 @@
           minTokens: 24000
           minRatio: 0.04
           minSurfaceTokens: 120000
+          nearEnabled: true
           # 剪枝限制器：只剪完全重复的工具输出，单块 ≥2k、最多 16 块、不超区间 35%、最后 20% 不动
           fadeEnabled: true
           fadeMinChars: 2000
