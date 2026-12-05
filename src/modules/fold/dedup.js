@@ -1,3 +1,5 @@
+import { appendFileSync, mkdirSync } from 'node:fs';
+import path from 'node:path';
 import { sha256 } from '../base/index.js';
 
 /**
@@ -167,8 +169,8 @@ export function planDuplicatePrune({
  */
 export function shouldTriggerDedup(stats, config = {}) {
   if (!stats || config.enabled === false) return false;
-  const minTokens = Number(config.minTokens ?? 30000);
-  const minRatio = Number(config.minRatio ?? 0.08);
+  const minTokens = Number(config.minTokens ?? 24000);
+  const minRatio = Number(config.minRatio ?? 0.04);
   return stats.dupTokens >= minTokens && stats.ratio >= minRatio;
 }
 
@@ -236,4 +238,15 @@ export function applyDedupCuts({ session, cuts = [], store = null, sessionId = '
     result.seqs.push(cut.seq);
   }
   return result;
+}
+
+/** 去重样本：一行一帧，给「观察几天」用（只写本地，不调模型）。 */
+export function writeDedupSample(file, row) {
+  if (!file) return;
+  try {
+    mkdirSync(path.dirname(file), { recursive: true });
+    appendFileSync(file, JSON.stringify(row) + '\n', 'utf8');
+  } catch {
+    /* 样本写失败不影响去重 */
+  }
 }

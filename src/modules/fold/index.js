@@ -1,7 +1,7 @@
 // fold：压缩/折叠（触发、范围、归档、卡、工作集、剪枝、淡化、冷却）
 export { makeBlackholeEngine } from './core.js';
 export { trace, traceFilePath, sampleFilePath } from './trace.js';
-export { analyze, eventText, normalizeText, planDuplicatePrune, shouldTriggerDedup, buildDedupReceipt, applyDedupCuts } from './dedup.js';
+export { analyze, eventText, normalizeText, planDuplicatePrune, shouldTriggerDedup, buildDedupReceipt, applyDedupCuts, writeDedupSample } from './dedup.js';
 export {
   FADE_MARKER,
   buildFadeMarker,

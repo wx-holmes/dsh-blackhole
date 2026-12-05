@@ -93,10 +93,9 @@
         # 识别是纯计算（src/dedup.js）；只影响当轮，finally 还原。
         dedup:
           enabled: true
-          minTokens: 30000
-          minRatio: 0.08
+          minTokens: 24000
+          minRatio: 0.04
           minSurfaceTokens: 120000
-          forcedThreshold: 0.2
           # 剪枝限制器：只剪完全重复的工具输出，单块 ≥2k、最多 16 块、不超区间 35%、最后 20% 不动
           fadeEnabled: true
           fadeMinChars: 2000

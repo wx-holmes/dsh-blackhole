@@ -1,6 +1,6 @@
 // fold/if-needed：要不要折、折哪段（决策层）
 // 2026-12-02 从 engine.js 按方法拆出（模块矩阵 B3），逻辑零改动。
-import { analyze as analyzeDedup, shouldTriggerDedup, planDuplicatePrune, applyDedupCuts } from './dedup.js';
+import { analyze as analyzeDedup, shouldTriggerDedup, planDuplicatePrune, applyDedupCuts, writeDedupSample } from './dedup.js';
 import { cremateSurface } from './cremate.js';
 import { trace } from './trace.js';
 
@@ -157,6 +157,21 @@ export async function compactIfNeeded(engine, agent, trigger, signal) {
                 engine._lastDedupPrune = applied;
                 trace(
                   `  dedup: 直接剪 ${applied.removed} 块（省 ${applied.charsSaved} 字节），不强制折叠`
+                );
+                writeDedupSample(
+                  path.join(String(engine.archive?.stateRoot ?? 'A:\\dsh-home\\blackhole'), 'state', 'dedup-samples.jsonl'),
+                  {
+                    ts: Date.now(),
+                    session: session?.id ?? '',
+                    surface: surfaceTokens,
+                    dupTokens: dedupStats.dupTokens,
+                    ratio: Number(dedupStats.ratio.toFixed(4)),
+                    groups: dedupStats.groups,
+                    planned: plan.cuts.length,
+                    removed: applied.removed,
+                    charsSaved: applied.charsSaved,
+                    seqs: applied.seqs.slice(0, 20),
+                  }
                 );
               } else {
                 trace('  dedup: 命中但只有近似重复，没有可整条剪的块，不动');

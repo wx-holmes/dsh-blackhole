@@ -81,20 +81,20 @@ const results = [];
   results.push('PASS  区间最后 20% 不剪，且受比例预算封顶');
 }
 
-// 8) 触发器阈值：3 万 / 8% 是硬线，边界要卡准
+// 8) 触发器阈值：24000 / 4% 是硬线（2026-12-06 调），边界要卡准
 {
   const base = { totalTokens: 400000, groups: 3 };
-  assert.equal(shouldTriggerDedup({ ...base, dupTokens: 29999, ratio: 0.09 }), false, '29999 不触发');
-  assert.equal(shouldTriggerDedup({ ...base, dupTokens: 30000, ratio: 0.09 }), true, '30000 触发');
-  assert.equal(shouldTriggerDedup({ ...base, dupTokens: 40000, ratio: 0.079 }), false, '占比 7.9% 不触发');
-  assert.equal(shouldTriggerDedup({ ...base, dupTokens: 40000, ratio: 0.08 }), true, '占比 8% 触发');
+  assert.equal(shouldTriggerDedup({ ...base, dupTokens: 23999, ratio: 0.09 }), false, '23999 不触发');
+  assert.equal(shouldTriggerDedup({ ...base, dupTokens: 24000, ratio: 0.09 }), true, '24000 触发');
+  assert.equal(shouldTriggerDedup({ ...base, dupTokens: 40000, ratio: 0.039 }), false, '占比 3.9% 不触发');
+  assert.equal(shouldTriggerDedup({ ...base, dupTokens: 40000, ratio: 0.04 }), true, '占比 4% 触发');
   assert.equal(shouldTriggerDedup({ ...base, dupTokens: 40000, ratio: 0.2 }, { enabled: false }), false, '关掉就不触发');
   assert.equal(
-    shouldTriggerDedup({ ...base, dupTokens: 20000, ratio: 0.2 }, { minTokens: 20000 }),
+    shouldTriggerDedup({ ...base, dupTokens: 60000, ratio: 0.2 }, { minTokens: 50000 }),
     true,
-    '配置可调：2 万也能触发'
+    '配置可调：5 万也能触发'
   );
-  results.push('PASS  触发器阈值 3 万 / 8% 边界卡准，可配置');
+  results.push('PASS  触发器阈值 24000 / 4% 边界卡准，可配置');
 }
 
 
