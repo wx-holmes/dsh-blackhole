@@ -1,6 +1,6 @@
 // fold/if-needed：要不要折、折哪段（决策层）
 // 2026-12-02 从 engine.js 按方法拆出（模块矩阵 B3），逻辑零改动。
-import { analyze as analyzeDedup, shouldTriggerDedup } from './dedup.js';
+import { analyze as analyzeDedup, shouldTriggerDedup, planDuplicatePrune, applyDedupCuts } from './dedup.js';
 import { cremateSurface } from './cremate.js';
 import { trace } from './trace.js';
 
@@ -129,15 +129,37 @@ export async function compactIfNeeded(engine, agent, trigger, signal) {
             trace(
               `  dedup[${session?.id ?? ''}]: dupTokens=${dedupStats.dupTokens} ratio=${(dedupStats.ratio * 100).toFixed(1)}% surface=${surfaceTokens} groups=${dedupStats.groups} hit=${hit}`
             );
-            if (hit && !engine._dedupForced) {
-              const forced = cfg.forcedThreshold ?? 0.2;
-              const base = engine.config ?? {};
-              const currentRatio = Number(base.thresholdRatio ?? 0.6);
-              if (currentRatio > forced) {
-                if (!engine._configBeforeOverride) engine._configBeforeOverride = base;
-                engine.config = { ...base, thresholdRatio: forced, eventHorizon: forced };
-                engine._dedupForced = true;
-                trace(`  dedup: 命中，本轮折叠线 ${currentRatio} → ${forced}`);
+            if (hit) {
+              // 只剪重复块，不动别的区间：不强制降折叠线，不整段摘要。
+              const plan = planDuplicatePrune({
+                events,
+                tokensOf: (seq) => tokenBySeq.get(Number(seq)) ?? 0,
+                minChars: Number(cfg.fadeMinChars ?? 2000),
+                maxBlocks: Number(cfg.fadeMaxBlocks ?? 16),
+                maxRatio: Number(cfg.fadeMaxRatio ?? 0.35),
+                keepRecentRatio: Number(cfg.fadeKeepRecentRatio ?? 0.2),
+              });
+              if (plan.cuts.length) {
+                let blocks = null;
+                try {
+                  const { BlockStore } = await import('../blocks/index.js');
+                  blocks = new BlockStore({ stateRoot: engine.archive?.stateRoot });
+                } catch (error) {
+                  trace(`  dedup store init failed: ${error?.message ?? error}`);
+                }
+                const applied = applyDedupCuts({
+                  session,
+                  cuts: plan.cuts,
+                  store: blocks,
+                  sessionId: session?.id ?? '',
+                  trace,
+                });
+                engine._lastDedupPrune = applied;
+                trace(
+                  `  dedup: 直接剪 ${applied.removed} 块（省 ${applied.charsSaved} 字节），不强制折叠`
+                );
+              } else {
+                trace('  dedup: 命中但只有近似重复，没有可整条剪的块，不动');
               }
             }
           }

@@ -171,3 +171,69 @@ export function shouldTriggerDedup(stats, config = {}) {
   const minRatio = Number(config.minRatio ?? 0.08);
   return stats.dupTokens >= minTokens && stats.ratio >= minRatio;
 }
+
+/** 去重回执：删的是重复副本，首份还在；原文存块仓，可取回。 */
+export function buildDedupReceipt({ seq, keepSeq, blockId = '' } = {}) {
+  const bits = [`已去重：seq ${seq ?? '?'} 是重复副本`];
+  if (keepSeq) bits.push(`首份 seq ${keepSeq} 仍在`);
+  if (blockId) bits.push(`原文块 ${blockId.split('_').slice(-2).join('_')}（bh_restore 可取回）`);
+  return `[${bits.join(' · ')}]`;
+}
+
+/**
+ * 只动重复块：记 compaction/prune + 整条替换成回执，不碰别的区间。
+ * 连续性：原文先存块仓，回执带块 id；会话日志里的原始事件也还在。
+ */
+export function applyDedupCuts({ session, cuts = [], store = null, sessionId = '', trace = () => {} } = {}) {
+  const result = { removed: 0, charsSaved: 0, seqs: [] };
+  for (const cut of cuts) {
+    let event;
+    try {
+      event = session?.eventAt?.(cut.seq);
+    } catch {
+      continue;
+    }
+    if (!event) continue;
+    let message;
+    try {
+      message = session.deriveEventMessage(event);
+    } catch {
+      continue;
+    }
+    const raw = String(eventText(event) ?? '');
+    let blockId = '';
+    if (store) {
+      try {
+        const block = store.put({
+          content: raw,
+          title: `去重原文 seq ${cut.seq}`,
+          source: `dedup:${sessionId || 'session'}:${cut.seq}`,
+          tags: ['dedup'],
+        });
+        blockId = block?.id ?? '';
+      } catch (error) {
+        trace(`  dedup store skip ${cut.seq}: ${error?.message ?? error}`);
+      }
+    }
+    const receipt = [{ type: 'text', text: buildDedupReceipt({ seq: cut.seq, keepSeq: cut.keepSeq, blockId }) }];
+    try {
+      session.append('compaction/prune', {
+        shadowedRange: { start: cut.seq, end: cut.seq },
+        shadowedSeqs: [cut.seq],
+        shadowedTokenCount: 0,
+      });
+      session.append(
+        'tool/result',
+        { ...event.data, message: { ...message, content: receipt } },
+        { surfaceOp: { op: 'replace', startSeq: cut.seq, endSeq: cut.seq }, sourceEventSeqs: [cut.seq] }
+      );
+    } catch (error) {
+      trace(`  dedup skip ${cut.seq}: ${error?.message ?? error}`);
+      continue;
+    }
+    result.removed += 1;
+    result.charsSaved += Buffer.byteLength(raw, 'utf8');
+    result.seqs.push(cut.seq);
+  }
+  return result;
+}

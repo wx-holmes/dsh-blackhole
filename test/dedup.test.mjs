@@ -3,7 +3,7 @@
  * 这层保证：认得出来、数得准、限制器不误伤。
  */
 import assert from 'node:assert/strict';
-import { analyze, eventText, normalizeText, planDuplicatePrune, shouldTriggerDedup } from '../src/modules/fold/index.js';
+import { analyze, applyDedupCuts, eventText, normalizeText, planDuplicatePrune, shouldTriggerDedup } from '../src/modules/fold/index.js';
 
 const body = 'const a = 1;'.repeat(30); // >200 字符
 const ev = (seq, text, type = 'tool/result') => ({
@@ -95,6 +95,31 @@ const results = [];
     '配置可调：2 万也能触发'
   );
   results.push('PASS  触发器阈值 3 万 / 8% 边界卡准，可配置');
+}
+
+
+// 9) 直剪：只改目标 seq，回执带首份 seq 与块 id
+{
+  const events = { 3: { seq: 3, type: 'tool/result', data: { message: { content: [{ type: 'text', text: body }] } } } };
+  const appended = [];
+  const session = {
+    id: 'session-x',
+    eventAt: (seq) => events[seq],
+    deriveEventMessage: (event) => event.data.message,
+    append: (type, data, opts) => appended.push({ type, data, opts }),
+  };
+  const store = { put: () => ({ id: 'bhb_test123456' }) };
+  const out = applyDedupCuts({ session, cuts: [{ seq: 3, keepSeq: 1, chars: body.length }], store, sessionId: 'session-x' });
+  assert.equal(out.removed, 1);
+  assert.equal(appended.length, 2);
+  assert.equal(appended[0].type, 'compaction/prune');
+  assert.equal(appended[1].type, 'tool/result');
+  const text = appended[1].data.message.content[0].text;
+  assert.ok(text.includes('已去重'));
+  assert.ok(text.includes('首份 seq 1 仍在'));
+  assert.ok(text.includes('bh_restore'));
+  assert.deepEqual(appended[1].opts.surfaceOp, { op: 'replace', startSeq: 3, endSeq: 3 });
+  results.push('PASS  直剪只动目标块且回执可追溯');
 }
 
 console.log(results.join('\n'));
