@@ -125,11 +125,14 @@ export async function compactRegion(engine, start, end, agent, signal) {
               const structure = (card?.structure ?? []).slice(0, 6).join('｜');
               const decisions = String(card?.rationale ?? '')
                 .split('｜')
-                .slice(0, 2)
+                .slice(0, 3)
                 .join('｜');
+              // 2026-12-06 主人要「突出重点」：S1（决策/接口）置顶并加标签；
+              // 只在折叠时更新，和原工作集同一节奏，不额外打断缓存前缀。
               const digest = [
                 `# 上次折叠工作集（${card?.date ?? ''} ${start}-${foldEnd}）`,
-                structure ? `- 结构：${structure}` : '',
+                '【P1 决策/接口｜优先于下面背景；要细节按 seq 查归档】',
+                structure ? `- 接口/路径：${structure}` : '',
                 decisions ? `- 决策：${decisions}` : '',
                 card?.src ? `- 原文：${card.src}` : '',
               ]
