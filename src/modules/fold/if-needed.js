@@ -127,7 +127,7 @@ export async function compactIfNeeded(engine, agent, trigger, signal) {
             engine._lastDedup = dedupStats;
             const hit = shouldTriggerDedup(dedupStats, cfg);
             trace(
-              `  dedup[${session?.id ?? ''}]: dupTokens=${dedupStats.dupTokens} ratio=${(dedupStats.ratio * 100).toFixed(1)}% groups=${dedupStats.groups} hit=${hit}`
+              `  dedup[${session?.id ?? ''}]: dupTokens=${dedupStats.dupTokens} ratio=${(dedupStats.ratio * 100).toFixed(1)}% surface=${surfaceTokens} groups=${dedupStats.groups} hit=${hit}`
             );
             if (hit && !engine._dedupForced) {
               const forced = cfg.forcedThreshold ?? 0.2;
@@ -166,6 +166,11 @@ export async function compactIfNeeded(engine, agent, trigger, signal) {
         const message = error?.message ?? String(error);
         // 父类重试用尽后会抛「还是压不下去」。如果这一轮被我们跳过的全是窄段，
         // 那这次的“压不下去”是主动选择（等段变宽），不是故障，不该往上冒。
+        if (/not found in surface/i.test(message)) {
+          trace(`ifNeeded: 表面已变（陈旧区间），本轮跳过，下一轮重新测量：${message}`);
+          engine._sampleSurface(session, trigger, measurement, engine._foldedThisCall, Date.now() - startedAt);
+          return null;
+        }
         if (engine._skippedThisCall > 0 && /still above threshold/i.test(message)) {
           trace(
             `ifNeeded: ${engine._skippedThisCall} 次窄段跳过，父类报阈值未降，按「等段变宽」处理：${message}`
