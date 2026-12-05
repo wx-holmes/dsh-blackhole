@@ -1,6 +1,7 @@
 // fold/if-needed：要不要折、折哪段（决策层）
 // 2026-12-02 从 engine.js 按方法拆出（模块矩阵 B3），逻辑零改动。
 import { analyze as analyzeDedup, shouldTriggerDedup, planDuplicatePrune, applyDedupCuts, writeDedupSample, canPruneNow } from './dedup.js';
+import { planFoldWindow } from '../cache/index.js';
 import { cremateSurface } from './cremate.js';
 import { trace } from './trace.js';
 
