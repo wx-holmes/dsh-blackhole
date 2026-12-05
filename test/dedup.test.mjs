@@ -3,7 +3,7 @@
  * 这层保证：认得出来、数得准、限制器不误伤。
  */
 import assert from 'node:assert/strict';
-import { analyze, applyDedupCuts, eventText, normalizeText, planDuplicatePrune, shouldTriggerDedup } from '../src/modules/fold/index.js';
+import { analyze, applyDedupCuts, canPruneNow, diffTokens, eventText, normalizeText, planDuplicatePrune, shouldTriggerDedup } from '../src/modules/fold/index.js';
 
 const body = 'const a = 1;'.repeat(30); // >200 字符
 const ev = (seq, text, type = 'tool/result') => ({
@@ -135,6 +135,47 @@ const results = [];
   assert.equal(on.cuts[0].kind, 'near');
   assert.equal(on.cuts[0].keepSeq, 11);
   results.push('PASS  近似重复默认不剪，nearEnabled 才剪');
+}
+
+
+// 11) 排序：候选按 seq 倒序（先剪最晚的，保住前缀）
+{
+  const body3 = 'same body line '.repeat(200);
+  const events = [1, 2, 3, 4].map((seq) => ({ seq, type: 'tool/result', data: { message: { content: [{ type: 'text', text: body3 }] } } }));
+  const plan = planDuplicatePrune({ events, minChars: 2000, maxRatio: 1, keepRecentRatio: 0, nearEnabled: false });
+  assert.deepEqual(plan.cuts.map((c) => c.seq), [4, 3, 2]);
+  results.push('PASS  候选按 seq 倒序，先剪最晚的');
+}
+
+// 12) 差异提取与冷却判断
+{
+  const diffs = diffTokens('timeout 1000 port 31181', 'timeout 2000 port 31181');
+  assert.ok(diffs.includes('1000'));
+  assert.ok(diffs.includes('2000'));
+  assert.equal(canPruneNow(0, 1e12, 600000), true);
+  assert.equal(canPruneNow(1e12 - 1000, 1e12, 600000), false);
+  assert.equal(canPruneNow(1e12 - 700000, 1e12, 600000), true);
+  results.push('PASS  差异提取与冷却判断');
+}
+
+// 13) 近似差异过大不剪
+{
+  const base = 'line '.repeat(600);
+  const a = { seq: 21, type: 'tool/result', data: { message: { content: [{ type: 'text', text: base + ' 1 2 3 4 5 6 7 8 9' }] } } };
+  const b = { seq: 22, type: 'tool/result', data: { message: { content: [{ type: 'text', text: base + ' 11 22 33 44 55 66 77 88 99' }] } } };
+  const eventsMap = { 21: a, 22: b };
+  const appended = [];
+  const session = {
+    id: 's',
+    eventAt: (seq) => eventsMap[seq],
+    deriveEventMessage: (event) => event.data.message,
+    append: (type, data, opts) => appended.push({ type, data, opts }),
+  };
+  const out = applyDedupCuts({ session, cuts: [{ seq: 22, keepSeq: 21, kind: 'near', chars: 3000 }], nearMaxDiff: 3 });
+  assert.equal(out.removed, 0);
+  assert.equal(out.skippedDiff, 1);
+  assert.equal(appended.length, 0);
+  results.push('PASS  近似差异过大不剪');
 }
 
 console.log(results.join('\n'));

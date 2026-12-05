@@ -1,6 +1,6 @@
 // fold/if-needed：要不要折、折哪段（决策层）
 // 2026-12-02 从 engine.js 按方法拆出（模块矩阵 B3），逻辑零改动。
-import { analyze as analyzeDedup, shouldTriggerDedup, planDuplicatePrune, applyDedupCuts, writeDedupSample } from './dedup.js';
+import { analyze as analyzeDedup, shouldTriggerDedup, planDuplicatePrune, applyDedupCuts, writeDedupSample, canPruneNow } from './dedup.js';
 import { cremateSurface } from './cremate.js';
 import { trace } from './trace.js';
 
@@ -130,6 +130,12 @@ export async function compactIfNeeded(engine, agent, trigger, signal) {
               `  dedup[${session?.id ?? ''}]: dupTokens=${dedupStats.dupTokens} ratio=${(dedupStats.ratio * 100).toFixed(1)}% surface=${surfaceTokens} groups=${dedupStats.groups} hit=${hit}`
             );
             if (hit) {
+              // 冷却：剪一次后先歇一会儿，避免连续几轮打断缓存前缀。
+              const nowMs = Date.now();
+              const lastPruneAt = Number(engine._dedupPruneAt?.[session?.id] ?? 0);
+              if (!canPruneNow(lastPruneAt, nowMs, cfg.pruneCooldownMs ?? 600000)) {
+                trace(`  dedup: 冷却中（上次剪于 ${new Date(lastPruneAt).toISOString()}），本轮不动`);
+              } else {
               // 只剪重复块，不动别的区间：不强制降折叠线，不整段摘要。
               const plan = planDuplicatePrune({
                 events,
@@ -153,9 +159,14 @@ export async function compactIfNeeded(engine, agent, trigger, signal) {
                   cuts: plan.cuts,
                   store: blocks,
                   sessionId: session?.id ?? '',
+                  nearMaxDiff: Number(cfg.nearMaxDiff ?? 6),
                   trace,
                 });
                 engine._lastDedupPrune = applied;
+                if (applied.removed > 0) {
+                  engine._dedupPruneAt = engine._dedupPruneAt ?? {};
+                  engine._dedupPruneAt[session?.id] = nowMs;
+                }
                 trace(
                   `  dedup: 直接剪 ${applied.removed} 块（省 ${applied.charsSaved} 字节），不强制折叠`
                 );
@@ -170,6 +181,7 @@ export async function compactIfNeeded(engine, agent, trigger, signal) {
                     groups: dedupStats.groups,
                     planned: plan.cuts.length,
                     removed: applied.removed,
+                    skippedDiff: applied.skippedDiff ?? 0,
                     charsSaved: applied.charsSaved,
                     seqs: applied.seqs.slice(0, 20),
                   }
@@ -183,6 +195,7 @@ export async function compactIfNeeded(engine, agent, trigger, signal) {
               }
             }
           }
+        }
         }
       } catch (error) {
         trace(`  dedup failed: ${error?.message ?? error}`);

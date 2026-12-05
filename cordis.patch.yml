@@ -97,6 +97,9 @@
           minRatio: 0.04
           minSurfaceTokens: 120000
           nearEnabled: true
+          nearMaxDiff: 6
+          # 剪一次后 10 分钟内不再剪，避免连续几轮打断缓存前缀
+          pruneCooldownMs: 600000
           # 剪枝限制器：只剪完全重复的工具输出，单块 ≥2k、最多 16 块、不超区间 35%、最后 20% 不动
           fadeEnabled: true
           fadeMinChars: 2000

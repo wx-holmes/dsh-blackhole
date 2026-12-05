@@ -151,7 +151,8 @@ export function planDuplicatePrune({
     cuts.push({ seq: event.seq, keepSeq: first.seq, key: key.slice(0, 8), chars, kind: 'exact' });
   }
 
-  // 先保住最近的，再按块数/比例封顶；同一 seq 只算一次（exact 优先）
+  // 同一 seq 只算一次（exact 优先）；按 seq 倒序剪：先剪最晚的重复，
+  // 前缀能多留一点（缓存友好），这是「稳定内容排前面」的落地。
   const seenCuts = new Set();
   const uniqueCuts = [];
   for (const cut of cuts) {
@@ -159,6 +160,7 @@ export function planDuplicatePrune({
     seenCuts.add(cut.seq);
     uniqueCuts.push(cut);
   }
+  uniqueCuts.sort((a, b) => b.seq - a.seq);
   const limited = uniqueCuts.slice(0, maxBlocks);
   const budget = intervalChars * maxRatio;
   const out = [];
@@ -191,8 +193,9 @@ export function shouldTriggerDedup(stats, config = {}) {
 }
 
 /** 去重回执：删的是重复副本，首份还在；原文存块仓，可取回。 */
-export function buildDedupReceipt({ seq, keepSeq, blockId = '', kind = 'exact' } = {}) {
+export function buildDedupReceipt({ seq, keepSeq, blockId = '', kind = 'exact', diffs = [] } = {}) {
   const bits = [`已去重：seq ${seq ?? '?'} 是${kind === 'near' ? '近似重复（数字已归一）' : '完全重复'}副本`];
+  if (diffs.length) bits.push(`差异 ${diffs.slice(0, 6).join('、')}`);
   if (keepSeq) bits.push(`首份 seq ${keepSeq} 仍在`);
   if (blockId) bits.push(`原文块 ${blockId.split('_').slice(-2).join('_')}（bh_restore 可取回）`);
   return `[${bits.join(' · ')}]`;
@@ -202,8 +205,8 @@ export function buildDedupReceipt({ seq, keepSeq, blockId = '', kind = 'exact' }
  * 只动重复块：记 compaction/prune + 整条替换成回执，不碰别的区间。
  * 连续性：原文先存块仓，回执带块 id；会话日志里的原始事件也还在。
  */
-export function applyDedupCuts({ session, cuts = [], store = null, sessionId = '', trace = () => {} } = {}) {
-  const result = { removed: 0, charsSaved: 0, seqs: [] };
+export function applyDedupCuts({ session, cuts = [], store = null, sessionId = '', nearMaxDiff = 6, trace = () => {} } = {}) {
+  const result = { removed: 0, charsSaved: 0, seqs: [], skippedDiff: 0 };
   for (const cut of cuts) {
     let event;
     try {
@@ -219,6 +222,25 @@ export function applyDedupCuts({ session, cuts = [], store = null, sessionId = '
       continue;
     }
     const raw = String(eventText(event) ?? '');
+    // 近似重复先看差异：差得太多说明不是"同一份跑两遍"，放过（连续性优先）
+    let diffs = [];
+    if (cut.kind === 'near' && cut.keepSeq) {
+      let keepEvent = null;
+      try {
+        keepEvent = session?.eventAt?.(cut.keepSeq);
+      } catch {
+        keepEvent = null;
+      }
+      if (keepEvent) {
+        const keepRaw = String(eventText(keepEvent) ?? '');
+        diffs = diffTokens(raw, keepRaw);
+        if (diffs.length > nearMaxDiff) {
+          result.skippedDiff += 1;
+          trace(`  dedup skip ${cut.seq}: 近似差异过大（${diffs.length} 个），不剪`);
+          continue;
+        }
+      }
+    }
     let blockId = '';
     if (store) {
       try {
@@ -233,7 +255,7 @@ export function applyDedupCuts({ session, cuts = [], store = null, sessionId = '
         trace(`  dedup store skip ${cut.seq}: ${error?.message ?? error}`);
       }
     }
-    const receipt = [{ type: 'text', text: buildDedupReceipt({ seq: cut.seq, keepSeq: cut.keepSeq, blockId, kind: cut.kind }) }];
+    const receipt = [{ type: 'text', text: buildDedupReceipt({ seq: cut.seq, keepSeq: cut.keepSeq, blockId, kind: cut.kind, diffs }) }];
     try {
       session.append('compaction/prune', {
         shadowedRange: { start: cut.seq, end: cut.seq },
@@ -265,4 +287,21 @@ export function writeDedupSample(file, row) {
   } catch {
     /* 样本写失败不影响去重 */
   }
+}
+
+/** 两个文本里不同的数字/id（近似的「差异」）。只取短 token，避免误报大段路径。 */
+export function diffTokens(a, b) {
+  const grab = (text) => new Set((String(text ?? '').match(/[0-9a-f]{4,}|\d+/gi) ?? []).map((x) => x.toLowerCase()));
+  const sa = grab(a);
+  const sb = grab(b);
+  const out = [];
+  for (const x of sa) if (!sb.has(x)) out.push(x);
+  for (const x of sb) if (!sa.has(x)) out.push(x);
+  return [...new Set(out)].slice(0, 20);
+}
+
+/** 冷却判断：上次剪过且没到冷却时间，就先不动。 */
+export function canPruneNow(lastAtMs, nowMs, cooldownMs) {
+  if (!Number.isFinite(lastAtMs) || lastAtMs <= 0) return true;
+  return nowMs - lastAtMs >= Math.max(0, Number(cooldownMs ?? 0));
 }
