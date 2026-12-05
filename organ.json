@@ -59,7 +59,8 @@
       "errors": [
         "E_FILE_NOT_FOUND",
         "心跳文件暂时不可读（进程刚重启时）"
-      ]
+      ],
+      "description": "读黑洞心跳：无参数，返回 ts/pid/插件版本；只读，不叫醒。"
     },
     {
       "name": "blackhole.index.read",
@@ -87,7 +88,8 @@
       },
       "errors": [
         "E_FILE_NOT_FOUND"
-      ]
+      ],
+      "description": "读折叠卡索引：无参数，返回 索引.md 的 Markdown 原文；只读。"
     },
     {
       "name": "blackhole.index.jsonl.read",
@@ -114,7 +116,8 @@
       },
       "errors": [
         "E_FILE_NOT_FOUND"
-      ]
+      ],
+      "description": "读折叠卡原始索引：无参数，返回 index.jsonl 原文（一行一卡）；只读。"
     },
     {
       "name": "blackhole.archive.readme",
@@ -141,7 +144,8 @@
       },
       "errors": [
         "E_FILE_NOT_FOUND"
-      ]
+      ],
+      "description": "读归档区说明：无参数，返回 README 原文；只读。"
     },
     {
       "name": "blackhole.config.read",
@@ -168,7 +172,8 @@
       },
       "errors": [
         "E_FILE_NOT_FOUND"
-      ]
+      ],
+      "description": "读插件配置：无参数，返回 cordis.patch.yml 的 YAML 原文；只读。"
     },
     {
       "name": "blackhole.coldstore.manifest.read",
@@ -195,7 +200,8 @@
       },
       "errors": [
         "E_FILE_NOT_FOUND"
-      ]
+      ],
+      "description": "读冷库清单：无参数，返回 manifest.jsonl 原文（一行一片）；只读。"
     },
     {
       "name": "blackhole.cards.search",
@@ -317,7 +323,8 @@
       "errors": [
         "E_EMPTY_QUERY（query 为空，HTTP 400）",
         "E_HTTP（检索口没起来或请求失败）"
-      ]
+      ],
+      "description": "按关键词检索折叠卡：query 必填，可选 limit/includeNoise；返回 hits 数组；只读，不叫醒。"
     }
   ],
   "contract": 1,
