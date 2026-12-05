@@ -153,7 +153,14 @@ export async function compactIfNeeded(engine, agent, trigger, signal) {
         );
         engine._sampleSurface(session, trigger, measurement, result != null || engine._foldedThisCall, Date.now() - startedAt);
         // 真折过才记一笔冷却账（父类返回 null 且本轮没折 = 没花摘要钱）
-        if (result != null || engine._foldedThisCall) engine._recordFold(session?.id);
+        if (result != null || engine._foldedThisCall) {
+          engine._recordFold(session?.id);
+          try {
+            engine.experiment?.onFold?.(session?.id, engine._lastFold ?? {});
+          } catch (error) {
+            trace(`  experiment fold hook failed: ${error?.message ?? error}`);
+          }
+        }
         return result;
       } catch (error) {
         const message = error?.message ?? String(error);

@@ -8,6 +8,20 @@
         hardCap: 0.9
         # 父类判定线：15% 触发（约 15.7 万 token）。账本显示每次调用上下文 36 万一档、100% 超 20 万，
         # 所以把线压到 15 万上下；保留 7%（约 7.3 万）近期内容不压，折后表面约 7~16 万。
+
+        # Layout 定向实验（2026-12-05）：约束段 order 50，只在实验进行时进提示。
+        # 目标会话折叠够 folds 次 → 自动关 + 写样本 + 站台叫醒。关掉 enabled 即回原样。
+        layout:
+          enabled: true
+          targets: ["session-e804cd5a-0f19-4b7a-8a92-5e817eb7d874"]
+          folds: 3
+          wakeTo: "dsh://session/session-e804cd5a-0f19-4b7a-8a92-5e817eb7d874"
+          sampleFile: "A:\\dsh-home\\blackhole\\state\\layout-experiment.jsonl"
+          constraints:
+            - "压缩的第一边界是命中缓存：任何改动不得降低缓存命中率"
+            - "第二边界是信息连续性：折叠必须留归档和卡片指针，原文可 restore"
+            - "低优先级方案与高优先级冲突时直接否决，不折中"
+
         thresholdRatio: 0.28
         retainRatio: 0.15
         # 冷库（2026-11-07）：billion-context 原文库吸收后的读端；bh_restore_span 默认读这里

@@ -133,3 +133,5 @@ export function layoutSignature(sections = []) {
     sections: sections.map((s) => ({ name: s.name, order: s.order, hash: hashText(s.text), chars: s.text.length })),
   };
 }
+
+export { createExperiment } from './experiment.js';
