@@ -124,6 +124,21 @@ export async function compactIfNeeded(engine, agent, trigger, signal) {
               })
               .filter(Boolean);
             dedupStats = analyzeDedup({ events, tokensOf: (seq) => tokenBySeq.get(Number(seq)) });
+            // 折叠窗口顾问（确定性）：只记录「建议从哪开始折」，不改行为。
+            try {
+              const contextWindow = Number(engine.header?.contextWindow ?? 0) || 1048576;
+              const retainTokens = Math.round(contextWindow * Number(engine.config?.retainRatio ?? 0.15));
+              const plan = planFoldWindow(
+                nodes.map((node) => ({ seq: Number(node?.seq), tokens: Number(node?.tokens ?? 0) })),
+                { retainTokens, maxFoldTokens: Number(engine.config?.maxFoldTokens ?? 350000), minEvents: 2 }
+              );
+              if (!plan.skipped) {
+                engine._lastFoldPlan = plan;
+                trace(`  cache-policy: 建议窗口 ${plan.start}-${plan.end}（${plan.tokens} tok，${plan.reason}）`);
+              }
+            } catch (error) {
+              trace(`  cache-policy failed: ${error?.message ?? error}`);
+            }
             engine._lastDedup = dedupStats;
             const hit = shouldTriggerDedup(dedupStats, cfg);
             trace(

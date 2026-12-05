@@ -56,3 +56,5 @@ export function compareFoldStarts(before, ranges = []) {
     return { start: s, end: e, ratio: hitRatioAfterChange(text, after) };
   });
 }
+
+export { planFoldWindow } from './policy.js';
