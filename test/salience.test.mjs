@@ -1,6 +1,6 @@
 /** 存在感分级单测：分类、重复归噪、归档解析、可减量统计。 */
 import assert from 'node:assert/strict';
-import { analyzeSalience, classifyBlock, looksLikeLog, parseArchive } from '../src/modules/salience/index.js';
+import { analyzeSalience, classifyBlock, looksLikeLog, parseArchive, simulateFade } from '../src/modules/salience/index.js';
 
 const out = [];
 
@@ -68,6 +68,23 @@ const out = [];
   assert.equal(stats.tiers.S1, 1);
   assert.ok(stats.totalChars > 0);
   out.push('PASS  归档解析与分级统计');
+}
+
+
+// 6) 淡化模拟：低于阈值不动、高于阈值只省中段、含决策算风险
+{
+  const short = { seq: 1, type: 'tool/result', text: 'x'.repeat(1000) };
+  const long = { seq: 2, type: 'tool/result', text: '头'.repeat(3000) + '决策：这里有关键信息' + 'x'.repeat(2000) + '尾'.repeat(300) };
+  const normal = { seq: 3, type: 'tool/result', text: 'a'.repeat(3000) + 'b'.repeat(3000) };
+  const r1 = simulateFade([short], { thresholdChars: 4096, headChars: 2048, tailChars: 512 });
+  assert.equal(r1.fadedBlocks, 0);
+  const r2 = simulateFade([long, normal], { thresholdChars: 4096, headChars: 2048, tailChars: 512 });
+  assert.equal(r2.fadedBlocks, 2);
+  assert.ok(r2.savedChars > 0);
+  assert.equal(r2.riskHits, 1);
+  const r3 = simulateFade([], {});
+  assert.equal(r3.fadedBlocks, 0);
+  out.push('PASS  淡化模拟（阈值/节省/风险）');
 }
 
 console.log(out.join('\n'));

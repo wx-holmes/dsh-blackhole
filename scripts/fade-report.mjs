@@ -48,14 +48,16 @@ if (fs.existsSync(eventsFile)) {
     const day = String(e.ts).slice(0, 10);
     const row = byDay.get(day) ?? { folds: 0, fadedFolds: 0, blocks: 0, chars: 0, pruned: 0 };
     row.folds += 1;
-    if ((p.faded ?? 0) > 0) {
+    const fadedBlocksRow = Number(p.faded?.blocks ?? (typeof p.faded === 'number' ? p.faded : 0)) || 0;
+    const fadedCharsRow = Number(p.faded?.charsSaved ?? p.charsSaved ?? 0) || 0;
+    if (fadedBlocksRow > 0) {
       row.fadedFolds += 1;
-      row.blocks += p.faded;
-      row.chars += p.charsSaved ?? 0;
+      row.blocks += fadedBlocksRow;
+      row.chars += fadedCharsRow;
       fadedFolds += 1;
-      fadedBlocks += p.faded;
-      charsSaved += p.charsSaved ?? 0;
-      recent.push({ ts: e.ts, session: p.session, range: [p.start, p.end], faded: p.faded, chars: p.charsSaved });
+      fadedBlocks += fadedBlocksRow;
+      charsSaved += fadedCharsRow;
+      recent.push({ ts: e.ts, session: p.session, range: [p.start, p.end], faded: fadedBlocksRow, chars: fadedCharsRow });
     }
     row.pruned += p.pruned?.blocks ?? 0;
     prunedBlocks += p.pruned?.blocks ?? 0;

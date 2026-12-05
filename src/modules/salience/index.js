@@ -116,3 +116,31 @@ export function parseArchive(markdown) {
   for (const block of blocks) block.text = block.text.trim();
   return blocks;
 }
+
+/**
+ * 离线模拟淡化：只对 tool/result 按阈值剪中段，算省量 + 风险（中段里是否有决策/接口/路径）。
+ * 不碰会话，只用来比较参数。
+ */
+export function simulateFade(blocks = [], { thresholdChars = 4096, headChars = 2048, tailChars = 512 } = {}) {
+  const out = { blocks: 0, beforeChars: 0, fadedBlocks: 0, savedChars: 0, riskHits: 0, riskExamples: [] };
+  for (const block of blocks) {
+    if (String(block?.type ?? '') !== 'tool/result') continue;
+    const text = String(block?.text ?? '');
+    out.blocks += 1;
+    out.beforeChars += text.length;
+    if (text.length < thresholdChars) continue;
+    const head = text.slice(0, headChars);
+    const tail = tailChars > 0 ? text.slice(-tailChars) : '';
+    const middle = text.slice(headChars, text.length - (tailChars > 0 ? tailChars : 0));
+    if (!middle.length) continue;
+    out.fadedBlocks += 1;
+    out.savedChars += middle.length;
+    if (/(决策|接口|结论|必须|不要|禁止|路径|A:\\)/.test(middle)) {
+      out.riskHits += 1;
+      if (out.riskExamples.length < 5) {
+        out.riskExamples.push({ seq: block?.seq, chars: middle.length, sample: middle.replace(/\s+/g, ' ').slice(0, 80) });
+      }
+    }
+  }
+  return out;
+}

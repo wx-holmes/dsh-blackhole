@@ -165,6 +165,7 @@ export async function compactRegion(engine, start, end, agent, signal) {
                 ? { dupTokens: engine._lastDedup.dupTokens, ratio: Number(engine._lastDedup.ratio.toFixed(3)), groups: engine._lastDedup.groups }
                 : null,
               pruned: dedupPruned ? { blocks: dedupPruned.pruned, charsSaved: dedupPruned.charsSaved } : null,
+              faded: faded ? { blocks: faded.faded, charsSaved: faded.charsBefore - faded.charsAfter } : null,
             },
           });
         }
