@@ -13,9 +13,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { ArchiveStore } from './src/modules/archive/index.js';
-import { spawn } from 'node:child_process';
 import { buildBaseConfig, makeBlackholeEngine, trace } from './src/modules/fold/index.js';
-import { composeLayout, createExperiment } from './src/modules/layout/index.js';
 
 import { startHeartbeat } from './src/modules/runtime/index.js';
 import { refreshDailyHorizon, resolveDailyHorizon } from './src/modules/runtime/index.js';
@@ -110,7 +108,6 @@ export async function apply(ctx, config = {}) {
   // 2026-12-05：引擎启动状态。ctx.plugin 是延迟实例化，结果只能异步拿；
   // 记下来给 load.json / bh_status / 自检读（事故：构造失败时插件看起来全绿）。
   const engineStatus = { ok: null, error: null, at: null, checkedAt: null };
-  let layoutExperiment = null;
 
   const BLACKHOLE_ONLY_KEYS = new Set([
     'eventHorizon',
@@ -172,7 +169,6 @@ export async function apply(ctx, config = {}) {
       try {
         const service = ctx.get?.('compaction');
         if (service instanceof Engine) {
-          service.experiment = layoutExperiment;
           engineStatus.ok = true;
           engineStatus.at = new Date().toISOString();
         } else {
@@ -213,39 +209,6 @@ export async function apply(ctx, config = {}) {
     if (typeof disposer === 'function') ctx.effect(() => disposer);
     trace('apply: workset prompt registered');
 
-    // 定向实验开关（2026-12-05）：约束段只在 armed 时出现在提示里；
-    // 目标会话折叠够 N 次 → 自动关 + 写样本 + 站台叫醒。
-    try {
-      const layoutConfig = config.layout ?? {};
-      const sampleFile = layoutConfig.sampleFile ?? path.join(String(config.stateRoot ?? 'A:\\dsh-home\\blackhole'), 'state', 'layout-experiment.jsonl');
-      const wakeTo = String(layoutConfig.wakeTo ?? '');
-      layoutExperiment = createExperiment({
-        config: { ...layoutConfig, sampleFile },
-        trace,
-        onWake: (msg) => {
-          if (!wakeTo) return;
-          try {
-            spawn(process.execPath, ['A:\\tools\\wormhole\\bin\\deliver.mjs', '--to', wakeTo, '--category', 'notice', '--text', msg], { detached: true, stdio: 'ignore' }).unref();
-          } catch (error) {
-            trace(`实验叫醒 spawn 失败：${error?.message ?? error}`);
-          }
-        },
-      });
-      const constraints = Array.isArray(layoutConfig.constraints) ? layoutConfig.constraints : [];
-      const text = composeLayout({ constraints }).find((s) => s.name === 'blackhole:layout-constraints')?.text ?? '';
-      if (text) {
-        let dispose = null;
-        try {
-          dispose = ctx.systemPrompt?.context?.({ name: 'blackhole:layout-constraints', order: 50, text: () => layoutExperiment.text(text) });
-        } catch (firstError) {
-          dispose = ctx.systemPrompt?.section?.({ name: 'blackhole:layout-constraints', order: 50, text: () => layoutExperiment.text(text) });
-        }
-        if (typeof dispose === 'function') ctx.effect(() => dispose);
-        trace('apply: layout 约束段已注册（实验开关控制）');
-      }
-    } catch (error) {
-      trace(`apply: layout 实验初始化失败 ${error?.message ?? error}`);
-    }
   } catch (error) {
     trace(`apply: workset prompt FAILED ${error?.message ?? error}`);
   }
