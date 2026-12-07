@@ -122,18 +122,25 @@ export async function compactRegion(engine, start, end, agent, signal) {
             try {
               const digestDir = path.join(engine.archive.stateRoot, 'state', 'workset');
               mkdirSync(digestDir, { recursive: true });
-              // 2026-12-07 瘦身（主人：减少每轮无效注入）：不再贴 6 条全路径和决策原文，
-              // 只留「哪张卡 + 两处结构 + 原文」，细节按卡/原文取。上限 300 字符。
+              // 2026-12-07 瘦身（中枢/主人定）：切体积不切信息。结构 6→3、决策 3→2、
+              // 上限 700→250；原文指针必须留（可 restore 的锚）。
               const shortPath = (p) => String(p).split(/[\\/]/).filter(Boolean).slice(-2).join('/');
-              const structure = (card?.structure ?? []).slice(0, 2).map(shortPath).join('｜');
-              const digest = [
-                `# 上次折叠 ${card?.date ?? ''} ${start}-${foldEnd}`,
-                `- 卡片 ${card?.cardId ?? card?.id ?? '?'}${structure ? `；结构 ${structure}` : ''}`,
-                card?.src ? `- 原文 ${card.src}` : '',
-              ]
-                .filter(Boolean)
-                .join('\n')
-                .slice(0, 300);
+              const structure = (card?.structure ?? []).slice(0, 3).map(shortPath).join('｜');
+              const decisions = String(card?.rationale ?? '')
+                .split('｜')
+                .slice(0, 2)
+                .map((d) => d.slice(0, 28))
+                .join('｜');
+              const headLine = `# 上次折叠 ${card?.date ?? ''} ${start}-${foldEnd}`;
+              const srcLine = card?.src ? `- 原文 ${card.src}` : '';
+              const maxBody = Math.max(0, 250 - headLine.length - 1 - (srcLine ? srcLine.length + 1 : 0));
+              let bodyLine = `- 结构 ${structure}${decisions ? `
+- 决策 ${decisions}` : ''}`;
+              if (bodyLine.length > maxBody) {
+                const structOnly = `- 结构 ${structure}`;
+                bodyLine = structOnly.length <= maxBody ? structOnly : `- 结构 ${structure.slice(0, Math.max(6, maxBody - 5))}`;
+              }
+              const digest = [headLine, bodyLine, srcLine].filter(Boolean).join('\n').slice(0, 250);
               writeFileSync(path.join(digestDir, `${session?.id}.md`), digest, 'utf8');
             } catch (digestError) {
               trace(`  workset digest failed: ${digestError?.message ?? digestError}`);

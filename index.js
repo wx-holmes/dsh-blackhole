@@ -199,7 +199,7 @@ export async function apply(ctx, config = {}) {
   // 这块归黑洞自己：折叠是它做的，注入口也该它负责，不靠意识插件。
   try {
     const promptStateRoot = config.stateRoot ?? 'A:\\dsh-home\\blackhole';
-    const worksetPrompt = createWorksetPrompt({ stateRoot: promptStateRoot, maxChars: 300 });
+    const worksetPrompt = createWorksetPrompt({ stateRoot: promptStateRoot, maxChars: 250 });
     let disposer = null;
     try {
       disposer = ctx.systemPrompt?.context?.({ name: 'blackhole-workset', order: 940, text: worksetPrompt });
