@@ -122,25 +122,25 @@ export async function compactRegion(engine, start, end, agent, signal) {
             try {
               const digestDir = path.join(engine.archive.stateRoot, 'state', 'workset');
               mkdirSync(digestDir, { recursive: true });
-              // 2026-12-07 瘦身（中枢/主人定）：切体积不切信息。结构 6→3、决策 3→2、
-              // 上限 700→250；原文指针必须留（可 restore 的锚）。
+              // 2026-12-07 回退（主人：没有连续性数据就不收到 250）：结构最多 6 条、决策最多 3 条、
+              // 上限回到 700；路径只留末两段控制体积，原文指针必留。
               const shortPath = (p) => String(p).split(/[\\/]/).filter(Boolean).slice(-2).join('/');
-              const structure = (card?.structure ?? []).slice(0, 3).map(shortPath).join('｜');
+              const structure = (card?.structure ?? []).slice(0, 6).map(shortPath).join('｜');
               const decisions = String(card?.rationale ?? '')
                 .split('｜')
-                .slice(0, 2)
+                .slice(0, 3)
                 .map((d) => d.slice(0, 28))
                 .join('｜');
               const headLine = `# 上次折叠 ${card?.date ?? ''} ${start}-${foldEnd}`;
               const srcLine = card?.src ? `- 原文 ${card.src}` : '';
-              const maxBody = Math.max(0, 250 - headLine.length - 1 - (srcLine ? srcLine.length + 1 : 0));
+              const maxBody = Math.max(0, 700 - headLine.length - 1 - (srcLine ? srcLine.length + 1 : 0));
               let bodyLine = `- 结构 ${structure}${decisions ? `
 - 决策 ${decisions}` : ''}`;
               if (bodyLine.length > maxBody) {
                 const structOnly = `- 结构 ${structure}`;
                 bodyLine = structOnly.length <= maxBody ? structOnly : `- 结构 ${structure.slice(0, Math.max(6, maxBody - 5))}`;
               }
-              const digest = [headLine, bodyLine, srcLine].filter(Boolean).join('\n').slice(0, 250);
+              const digest = [headLine, bodyLine, srcLine].filter(Boolean).join('\n').slice(0, 700);
               writeFileSync(path.join(digestDir, `${session?.id}.md`), digest, 'utf8');
             } catch (digestError) {
               trace(`  workset digest failed: ${digestError?.message ?? digestError}`);
