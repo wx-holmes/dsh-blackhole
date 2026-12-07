@@ -54,16 +54,8 @@ for (const e of folded) {
   prunedBlocks += Number(p.pruned?.blocks ?? 0) || 0;
 }
 console.log(`折叠：${folded.length} 次 / 淡化 ${fadedBlocks} 块省 ${mb(fadedChars)} / 剪枝 ${prunedBlocks} 块`);
-// 3) layout 实验
-const expFile = path.join(stateRoot, 'state', 'layout-experiment.jsonl');
-if (fs.existsSync(expFile)) {
-  const rows = readJsonl(expFile);
-  const folds = rows.filter((r) => r.type === 'fold').length;
-  const done = rows.find((r) => r.type === 'finish');
-  console.log(`layout：fold ${folds}${done ? ` / 已结束（${done.reason}，${done.folds} 次）` : ' / 进行中'}`);
-} else {
-  console.log('layout：还没有折叠样本');
-}
+// 3) layout 实验（2026-12-07 已撤：黑洞不再注入提示段）
+console.log('layout：已撤（不再注入），历史样本保留在 state/layout-experiment.jsonl');
 // 4) 缓存（按会话最近 20 次）
 const usage = readJsonl(ledger);
 const bySession = new Map();
