@@ -122,23 +122,18 @@ export async function compactRegion(engine, start, end, agent, signal) {
             try {
               const digestDir = path.join(engine.archive.stateRoot, 'state', 'workset');
               mkdirSync(digestDir, { recursive: true });
-              const structure = (card?.structure ?? []).slice(0, 6).join('｜');
-              const decisions = String(card?.rationale ?? '')
-                .split('｜')
-                .slice(0, 3)
-                .join('｜');
-              // 2026-12-06 主人要「突出重点」：S1（决策/接口）置顶并加标签；
-              // 只在折叠时更新，和原工作集同一节奏，不额外打断缓存前缀。
+              // 2026-12-07 瘦身（主人：减少每轮无效注入）：不再贴 6 条全路径和决策原文，
+              // 只留「哪张卡 + 两处结构 + 原文」，细节按卡/原文取。上限 300 字符。
+              const shortPath = (p) => String(p).split(/[\\/]/).filter(Boolean).slice(-2).join('/');
+              const structure = (card?.structure ?? []).slice(0, 2).map(shortPath).join('｜');
               const digest = [
-                `# 上次折叠工作集（${card?.date ?? ''} ${start}-${foldEnd}）`,
-                '【P1 决策/接口｜优先于下面背景；要细节按 seq 查归档】',
-                structure ? `- 接口/路径：${structure}` : '',
-                decisions ? `- 决策：${decisions}` : '',
-                card?.src ? `- 原文：${card.src}` : '',
+                `# 上次折叠 ${card?.date ?? ''} ${start}-${foldEnd}`,
+                `- 卡片 ${card?.cardId ?? card?.id ?? '?'}${structure ? `；结构 ${structure}` : ''}`,
+                card?.src ? `- 原文 ${card.src}` : '',
               ]
                 .filter(Boolean)
                 .join('\n')
-                .slice(0, 700);
+                .slice(0, 300);
               writeFileSync(path.join(digestDir, `${session?.id}.md`), digest, 'utf8');
             } catch (digestError) {
               trace(`  workset digest failed: ${digestError?.message ?? digestError}`);
