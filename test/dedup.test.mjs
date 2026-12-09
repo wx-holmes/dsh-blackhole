@@ -178,6 +178,23 @@ const results = [];
   results.push('PASS  近似差异过大不剪');
 }
 
+
+// 14) analyze 可只看指定类型（触发只看工具输出）
+{
+  const body = 'u'.repeat(400);
+  const events = [
+    { seq: 1, type: 'user/message', data: { message: { content: [{ type: 'text', text: body }] } } },
+    { seq: 2, type: 'user/message', data: { message: { content: [{ type: 'text', text: body }] } } },
+    { seq: 3, type: 'tool/result', data: { message: { content: [{ type: 'text', text: 't'.repeat(400) }] } } },
+    { seq: 4, type: 'tool/result', data: { message: { content: [{ type: 'text', text: 't'.repeat(400) }] } } },
+  ];
+  const all = analyze({ events, tokensOf: () => 100 });
+  const onlyTools = analyze({ events, tokensOf: () => 100, types: ['tool/result'] });
+  assert.ok(all.dupTokens > onlyTools.dupTokens);
+  assert.equal(onlyTools.groups, 1);
+  results.push('PASS  analyze 可按类型过滤（触发只看工具输出）');
+}
+
 console.log(results.join('\n'));
 console.log(`\ndedup: ${results.length}/${results.length} pass`);
 

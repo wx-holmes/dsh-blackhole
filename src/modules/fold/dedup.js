@@ -50,7 +50,8 @@ export function eventText(event) {
     .join('\n');
 }
 
-export function analyze({ events = [], tokensOf = null, minChars = DEFAULT_MIN_CHARS, topN = 5 } = {}) {
+export function analyze({ events = [], tokensOf = null, minChars = DEFAULT_MIN_CHARS, topN = 5, types = null } = {}) {
+  const allowTypes = Array.isArray(types) ? new Set(types) : null;
   const groups = new Map(); // 组键（首次出现的精确哈希）→ 组
   const byExact = new Map(); // 精确哈希 → 组键
   const byNear = new Map(); // 近似哈希 → 组键
@@ -61,6 +62,7 @@ export function analyze({ events = [], tokensOf = null, minChars = DEFAULT_MIN_C
     const text = normalizeText(raw);
     const tokens = Math.max(1, Math.round((tokensOf?.(event.seq) ?? raw.length / 4) || 0));
     totalTokens += tokens;
+    if (allowTypes && !allowTypes.has(event.type)) continue;
     if (text.length < minChars) continue;
 
     const exact = sha256(text);
@@ -124,6 +126,7 @@ export function planDuplicatePrune({
   const byExact = new Map(); // 精确指纹 → 第一份 {seq, chars}
   const byNear = new Map(); // 近似指纹（数字归一）→ 第一份
   const cuts = [];
+  let duplicateCuts = 0;
   let intervalChars = 0;
 
   for (let i = 0; i < list.length; i += 1) {
@@ -149,6 +152,7 @@ export function planDuplicatePrune({
     }
     if (i >= keepFrom) continue;
     cuts.push({ seq: event.seq, keepSeq: first.seq, key: key.slice(0, 8), chars, kind: 'exact' });
+    duplicateCuts += 1;
   }
 
   // 同一 seq 只算一次（exact 优先）；按 seq 倒序剪：先剪最晚的重复，
@@ -170,7 +174,7 @@ export function planDuplicatePrune({
     out.push(cut);
     savedChars += cut.chars;
   }
-  return { cuts: out, savedChars, intervalChars, skippedByBudget: cuts.length - out.length };
+  return { cuts: out, savedChars, intervalChars, duplicateCuts, nearCuts: cuts.filter((c) => c.kind === 'near').length, totalCuts: cuts.length, skippedByBudget: cuts.length - out.length };
 }
 
 
@@ -279,13 +283,13 @@ export function applyDedupCuts({ session, cuts = [], store = null, sessionId = '
 }
 
 /** 去重样本：一行一帧，给「观察几天」用（只写本地，不调模型）。 */
-export function writeDedupSample(file, row) {
+export function writeDedupSample(file, row, onError = null) {
   if (!file) return;
   try {
     mkdirSync(path.dirname(file), { recursive: true });
     appendFileSync(file, JSON.stringify(row) + '\n', 'utf8');
-  } catch {
-    /* 样本写失败不影响去重 */
+  } catch (error) {
+    if (typeof onError === 'function') onError(error); // 样本写失败不影响去重
   }
 }
 

@@ -124,7 +124,8 @@ export async function compactIfNeeded(engine, agent, trigger, signal) {
                 }
               })
               .filter(Boolean);
-            dedupStats = analyzeDedup({ events, tokensOf: (seq) => tokenBySeq.get(Number(seq)) });
+            // 触发只看「可剪」的工具输出：user/assistant 的重复剪不了，别让它们撑起命中
+            dedupStats = analyzeDedup({ events, tokensOf: (seq) => tokenBySeq.get(Number(seq)), types: ['tool/result'] });
             // 折叠窗口顾问（确定性）：只记录「建议从哪开始折」，不改行为。
             try {
               const contextWindow = Number(engine.header?.contextWindow ?? 0) || 1048576;
@@ -203,7 +204,7 @@ export async function compactIfNeeded(engine, agent, trigger, signal) {
                   }
                 );
               } else {
-                trace('  dedup: 命中但没有可整条剪的块（完全重复为空），不动');
+                trace(`  dedup: 命中但没有可整条剪的块（duplicateCuts=${plan.duplicateCuts} nearCuts=${plan.nearCuts} totalCuts=${plan.totalCuts}）`);
               writeDedupSample(
                 path.join(String(engine.archive?.stateRoot ?? 'A:\\dsh-home\\blackhole'), 'state', 'dedup-samples.jsonl'),
                 { ts: Date.now(), session: session?.id ?? '', surface: surfaceTokens, dupTokens: dedupStats.dupTokens, ratio: Number(dedupStats.ratio.toFixed(4)), groups: dedupStats.groups, planned: 0, removed: 0, charsSaved: 0, seqs: [] }
